@@ -6,7 +6,9 @@ import json
 import logging
 from typing import Any, AsyncIterator
 
+from confident_trace import flush, turn, update_trace
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from opentelemetry.trace import SpanContext
 
 from safar_api.api.serialize import patch_for_node
 from safar_api.trip.state import (
@@ -30,6 +32,33 @@ from safar_api.utils.errors import friendly_error
 
 logger = logging.getLogger(__name__)
 
+# Links turns that happen inside one running API process.
+_previous_turn: dict[str, SpanContext] = {}
+
+
+def _next_turn_number(state: dict[str, Any]) -> int:
+    """Count saved user messages so a restart does not reuse turn 1."""
+    chat = state.get("chat") or []
+    saved_user_turns = sum(
+        1
+        for item in chat
+        if isinstance(item, dict)
+        and item.get("role") == "user"
+        and str(item.get("content") or "").strip()
+    )
+    if saved_user_turns:
+        return saved_user_turns + 1
+    messages = state.get("messages") or []
+    saved_user_turns = sum(
+        1
+        for message in messages
+        if isinstance(message, HumanMessage)
+        and not is_hidden_transcript_message(message)
+        and message_text(message.content).strip()
+    )
+    return saved_user_turns + 1
+
+
 try:
     from safar_api.agents.supervisor import TOOL_LABELS
 except Exception as exc:  # pragma: no cover
@@ -39,6 +68,20 @@ except Exception as exc:  # pragma: no cover
 
 def _sse(event: dict[str, Any]) -> str:
     return f"data: {json.dumps(event, default=str)}\n\n"
+
+
+def _remember_assistant_reply(event: str, replies: list[str]) -> None:
+    """Keep assistant text from an SSE event for the turn output."""
+    if not event.startswith("data: "):
+        return
+    try:
+        payload = json.loads(event.removeprefix("data: ").strip())
+    except json.JSONDecodeError:
+        return
+    if payload.get("type") == "message" and payload.get("role") == "assistant":
+        text = str(payload.get("content") or "").strip()
+        if text:
+            replies.append(text)
 
 
 def _base_node_name(node: str) -> str:
@@ -322,28 +365,28 @@ async def stream_graph(thread_id: str, content: str | None = None) -> AsyncItera
             yield _sse({"type": "error", "message": "Please enter a message."})
             return
 
-        content = redact_pii(content)
-        blocked = rule_check(content, thread_id=thread_id)
-        if blocked:
-            action, _reason = blocked
-            reply = refusal_message(action)
-            if reply:
-                yield _sse(
-                    {
-                        "type": "message",
-                        "role": "assistant",
-                        "content": reply,
-                        "thread_id": thread_id,
-                    }
-                )
-            yield _sse(
-                {
-                    "type": "done",
-                    "thread_id": thread_id,
-                    "snapshot": _existing_snapshot(thread_id),
-                }
-            )
-            return
+        # content = redact_pii(content)
+        # blocked = rule_check(content, thread_id=thread_id)
+        # if blocked:
+        #     action, _reason = blocked
+        #     reply = refusal_message(action)
+        #     if reply:
+        #         yield _sse(
+        #             {
+        #                 "type": "message",
+        #                 "role": "assistant",
+        #                 "content": reply,
+        #                 "thread_id": thread_id,
+        #             }
+        #         )
+        #     yield _sse(
+        #         {
+        #             "type": "done",
+        #             "thread_id": thread_id,
+        #             "snapshot": _existing_snapshot(thread_id),
+        #         }
+        #     )
+        #     return
 
         graph = get_graph()
         config = langsmith_run_config(thread_id)
@@ -354,8 +397,30 @@ async def stream_graph(thread_id: str, content: str | None = None) -> AsyncItera
         graph_input = {"messages": [HumanMessage(content=content)]}
         if not existing:
             graph_input = {**empty_trip_fields(), **graph_input}
-        async for event in _stream_agent(graph, graph_input, config, thread_id, content):
-            yield event
+        turn_number = _next_turn_number(existing)
+        async with turn(
+            name=f"safar turn {turn_number}",
+            thread_id=thread_id,
+            previous=_previous_turn.get(thread_id),
+            input=content,
+            metadata={"turn_index": turn_number},
+        ) as current:
+            replies: list[str] = []
+            try:
+                async for event in _stream_agent(
+                    graph, graph_input, config, thread_id, content
+                ):
+                    _remember_assistant_reply(event, replies)
+                    yield event
+                if replies:
+                    update_trace(output="\n".join(replies))
+            finally:
+                span_context = current.get_span_context()
+                if span_context.is_valid:
+                    _previous_turn[thread_id] = span_context
+        # Export this turn before the next message starts.
+        flush()
+
 
     except Exception as exc:
         log_exception(

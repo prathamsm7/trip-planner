@@ -1,4 +1,5 @@
 import logging
+import os
 import uuid
 from typing import Any
 
@@ -15,6 +16,16 @@ from safar_api.trip.persistence import list_saved_trips, delete_saved_trip, upse
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
+
+from dotenv import load_dotenv
+from pathlib import Path
+load_dotenv(Path(__file__).resolve().parents[5] / ".env")
+from confident_trace import init, turn, update_trace
+
+init(
+    api_key=os.getenv("CONFIDENT_API_KEY"),
+    endpoint=os.getenv("CONFIDENT_OTEL_ENDPOINT"),
+)
 
 class MessageBody(BaseModel):
     content: str

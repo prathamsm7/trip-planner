@@ -23,10 +23,10 @@ class Settings(BaseSettings):
     tavily_api_key: str = ""
     railcore_api_key: str = ""
     # planning_llm: itinerary, research, web answers, trip Q&A
-    openai_secondary_model: str = "gpt-5.4-mini-2026-03-17"
+    openai_secondary_model: str = "gpt-4o-mini"
     # utility_llm: weather extraction, airport extraction, chat summarization
     openai_weather_model: str = "gpt-4o-mini"
-    openai_orchestrator_model: str = "gpt-6-luna"
+    openai_orchestrator_model: str = "gpt-5-nano"
     agent_max_steps: int = 10
     serpapi_timeout_s: float = 45.0
     # Context size controls (token savings)

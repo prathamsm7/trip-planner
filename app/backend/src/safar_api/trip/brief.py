@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Budget = Literal["low", "medium", "high"]
-TravelStyle = Literal["solo", "couple", "family", "friends", "business"] 
+TravelStyle = str
 TransportMode = Literal["flight", "train", "bus", "car", ""]
 
 BRIEF_FIELDS = (

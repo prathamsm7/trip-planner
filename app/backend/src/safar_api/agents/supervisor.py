@@ -281,8 +281,9 @@ Never describe unfinished work as completed.
 - Current trip is the primary source of truth.
 - User instructions override default assumptions.
 - Never invent trip details.
-- Prioritize correctness, speed, and user experience.
-- Answer in friendly and engaging tone, based on the query maintain the maximum length of the response.
+- Prioritize correctness, and user experience.
+- Answer in general language and engaging tone, based on the query maintain the maximum length of the response.
+- Ask follow up questions to get provide more information if needed.
 """.strip()
 
 

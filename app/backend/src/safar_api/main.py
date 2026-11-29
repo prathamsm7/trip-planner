@@ -8,6 +8,7 @@ from safar_api.config import settings
 from safar_api.logging_config import configure_logging
 from safar_api.tracing import configure_langsmith
 
+
 configure_logging()
 _langsmith_on = configure_langsmith()
 logger = logging.getLogger("safar_api")
