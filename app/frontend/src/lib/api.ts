@@ -1,6 +1,6 @@
 import type { StreamEvent, TripSnapshot } from "./types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_URL = "";
 
 export async function createThread(): Promise<string> {
   const res = await fetch(`${API_URL}/api/threads`, { method: "POST" });
