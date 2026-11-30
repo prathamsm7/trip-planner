@@ -14,10 +14,10 @@ def answer_trip_question(
     question: str,
     runtime: ToolRuntime = None,  # type: ignore[assignment]
 ) -> str:
-    """Answer a question from the saved trip. Pass the user's question as-is.
+    """Answer from the saved trip. question is the user's question, unchanged. Required.
 
-    Call for day plans, summaries, selected flights or hotels, and other questions
-    about data already saved. Do not call to search, create, or change the trip.
+    Use for day plans, selections, weather, and research already saved. Does not search or change the trip.
+    Returns the answer to show the user.
     """
     emit_tool_start(runtime, "answer_trip_question")
     state = runtime.state if runtime else {}

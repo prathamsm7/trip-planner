@@ -16,13 +16,12 @@ def build_itinerary(
     instructions: str = "",
     runtime: ToolRuntime = None,  # type: ignore[assignment]
 ) -> Command:
-    """Build or revise the day-by-day itinerary.
+    """Build or revise the day plan. Needs a destination and a trip length already saved.
 
-    Call ONLY when the user asks to create a plan or to change an existing one.
-    Do NOT call when they ask what is already planned, including a specific day.
-    mode=build when none exists. mode=revise with instructions when one exists.
-    If a plan already exists, do not call this to finalize it or to match new selections.
-    Ask whether to update the day plan, and call this only after the user agrees.
+    mode: "build" or "revise". 
+    instructions: required for revise, the change to make.
+    Do not call to answer a question about the saved plan.
+    Returns one status sentence. The plan goes to the plan panel.
     """
     emit_tool_start(runtime, "build_itinerary")
     state = runtime.state if runtime else {}

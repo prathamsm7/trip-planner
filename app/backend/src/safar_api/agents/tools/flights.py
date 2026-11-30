@@ -19,13 +19,17 @@ def search_flights(
     refresh: bool = False,
     runtime: ToolRuntime = None,
 ) -> Command:
-    """Search flights when the user asked for a flight and origin, destination, and dates are known.
+    """Search flights. Needs origin, destination, and a date already saved or passed here.
 
-    Search the outbound journey. Pass end_date only when the user asked for a return or a round trip. Omit end_date otherwise. For a return-only request, pass end_date and omit start_date.
-    Call when flights are missing or stale, the user asks to search or refresh, or they change airports or dates.
-    Do NOT call to choose among flights already listed — use select_options.
-    Pass IATA codes only when the user names airports. refresh=True only for a new search.
-    If this tool reports no flights, ask the user which listed airport to use. Do not search another airport until they choose.
+    start_date: outbound, YYYY-MM-DD. 
+    end_date: return only. 
+    Omit end_date for one way.
+
+    departure_airport, arrival_airport: IATA codes, 
+    only when the user named airports.
+    refresh: true only to search again. 
+    Do not call to pick a flight already listed.
+    Returns one status sentence. Options go to the flights panel.
     """
     emit_tool_start(runtime, "search_flights")
     result = find_flights(

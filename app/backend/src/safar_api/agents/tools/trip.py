@@ -50,12 +50,11 @@ def update_trip(
     notes: str | None = None,
     runtime: ToolRuntime = None,  # type: ignore[assignment]
 ) -> Command:
-    """Save new or changed trip facts (origin, destination, dates, travellers, budget, style).
+    """Save new or changed trip facts. Call this alone, then other tools on the next step.
 
-    Call ONLY when the user states a fact that is missing or different in Current trip.
-    Do NOT call for questions, selections, or repeats of fields already saved.
-    Pass only changed fields. Dates are YYYY-MM-DD.
-    Call this alone first — other tools read the saved brief on the next step.
+    Pass only changed fields. Dates are YYYY-MM-DD. budget: low, medium, or high.
+    transport_mode: flight, train, bus, or car. Do not call with every field empty.
+    Returns "Updated fields: [...]".
     """
     emit_tool_start(runtime, "update_trip")
     state = runtime.state if runtime else {}

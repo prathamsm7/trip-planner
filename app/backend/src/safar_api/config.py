@@ -22,11 +22,13 @@ class Settings(BaseSettings):
     serpapi_api_key: str = ""
     tavily_api_key: str = ""
     railcore_api_key: str = ""
+    google_api_key: str = ""
     # planning_llm: itinerary, research, web answers, trip Q&A
     openai_secondary_model: str = "gpt-4o-mini"
     # utility_llm: weather extraction, airport extraction, chat summarization
     openai_weather_model: str = "gpt-4o-mini"
-    openai_orchestrator_model: str = "gpt-5-nano"
+    openai_orchestrator_model: str = "gpt-6-luna"
+    evals_model: str = "gpt-4o-mini"
     agent_max_steps: int = 10
     serpapi_timeout_s: float = 45.0
     # Context size controls (token savings)

@@ -19,10 +19,10 @@ def search_railway_stations(
     end_date: str | None = None,
     runtime: ToolRuntime = None,  # type: ignore[assignment]
 ) -> Command:
-    """Read up to 3 railway station codes per city from the web.
+    """Find up to 3 railway station codes per city. Does not search trains.
 
-    Call when the user asked for a train and the city names are known, before search_trains. Pass those cities. Does not search trains.
-    If no station codes are found, tell the user and stop.
+    origin and destination are required city names. Dates are optional, YYYY-MM-DD.
+    Returns the station names and codes. If none are found, stop. Do not call search_trains.
     """
     emit_tool_start(runtime, "search_railway_stations")
     result = find_stations(
@@ -51,13 +51,11 @@ def search_trains(
     destination_station: str | None = None,
     runtime: ToolRuntime = None,  # type: ignore[assignment]
 ) -> Command:
-    """Search trains on RailCore /routes/trains using saved station codes.
+    """Search trains using station codes already saved. Does not look up stations.
 
-    from and to are station codes such as CSTM and MAO, never city names.
-    Call only after station codes are saved. Does not look up stations.
-    Pass start_date (YYYY-MM-DD) for the outbound journey. Pass end_date only when the user asked for the return. Omit end_date otherwise. For a return-only request, pass end_date and omit start_date.
-    Searches the primary station pair. When the user picks another saved station,
-    pass its name or code as origin_station or destination_station.
+    start_date: outbound, YYYY-MM-DD. end_date: return only. Omit end_date for one way.
+    origin_station and destination_station: a saved station name or code, only when the user picks one.
+    Returns one status sentence. Options go to the trains panel.
     """
     emit_tool_start(runtime, "search_trains")
     result = find_trains(

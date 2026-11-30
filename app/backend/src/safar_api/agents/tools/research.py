@@ -16,11 +16,11 @@ def research_destination(
     refresh: bool = False,
     runtime: ToolRuntime = None,  # type: ignore[assignment]
 ) -> Command:
-    """Fetch destination overview, areas, and tips.
+    """Fetch a destination overview. Needs a destination already saved.
 
-    Call ONLY when Current trip shows research missing or stale, or the user asks to refresh research.
-    Do NOT call if research is ready. Do NOT call to pick flights or hotels.
-    refresh=True only when the user asks to refresh or the brief destination changed.
+    focus: "both" or "transport". refresh: true only to fetch again.
+    Do not call when research is already ready.
+    Returns one status sentence. The overview goes to the research panel.
     """
     emit_tool_start(runtime, "research_destination")
     state = runtime.state if runtime else {}

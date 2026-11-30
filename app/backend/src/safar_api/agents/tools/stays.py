@@ -21,12 +21,11 @@ def search_stays(
     refresh: bool = False,
     runtime: ToolRuntime = None,  # type: ignore[assignment]
 ) -> Command:
-    """Search hotels or stays for the trip.
+    """Search hotels. Needs destination, start_date, and end_date (YYYY-MM-DD).
 
-    Call ONLY when stays are missing or stale, or the user asks to search/refresh stays.
-    Do NOT call to pick a hotel already listed — use select_options.
-    Pass destination plus start_date and end_date (YYYY-MM-DD) when Current trip does not already have them.
-    If the tool says fields are missing, call update_trip once. Do not call search_stays again in the same step.
+    stay_type, budget (low, medium, high), and area are optional.
+    refresh: true only to search again. Do not call to pick a hotel already listed.
+    Returns one status sentence. Options go to the stays panel.
     """
     emit_tool_start(runtime, "search_stays")
     result = find_stays(

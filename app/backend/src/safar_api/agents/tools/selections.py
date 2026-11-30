@@ -26,14 +26,11 @@ def select_options(
     return_train_index: int | None = None,
     runtime: ToolRuntime = None,  # type: ignore[assignment]
 ) -> Command:
-    """Choose a flight, train, or hotel from results already in Current trip.
+    """Pick a saved flight, train, or hotel. Pass at least one preference or index.
 
-    Call ONLY when the user asks to pick, select, or prefer an option (time of day, cheapest, airline, train number, hotel name).
-    Do NOT call search_flights, search_trains, or search_stays for that request.
-    Do NOT call if nothing is available yet — say so, or search first only if lists are missing.
-    Prefer outbound_pref / return_pref / hotel_pref for flights and hotels.
-    Prefer outbound_train_pref / return_train_pref for trains. Use an index only if the user names a number.
-    Outbound = leaving the origin. Return = leaving the destination.
+    *_pref: words such as morning, cheapest, an airline, a train number, or a hotel name.
+    *_index: only when the user names a number. Outbound leaves the origin. Return leaves the destination.
+    Do not call when no results are saved. Returns the option that was selected.
     """
     emit_tool_start(runtime, "select_options")
     state = runtime.state if runtime else {}

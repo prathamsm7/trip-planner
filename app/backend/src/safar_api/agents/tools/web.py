@@ -13,11 +13,10 @@ from safar_api.nodes.guardrail import scan_tool_text
 
 @tool
 def web_search(question: str, runtime: ToolRuntime = None) -> str:  # type: ignore[assignment]
-    """Look up a specific fact that is not in Current trip (visa, events, opening hours).
+    """Look up one fact that is not saved on the trip. question is required.
 
-    Call ONLY when the user asks something the brief, research, weather, flights, and stays do not answer.
-    Do NOT call for flights, hotels, weather, or itinerary — those have their own tools.
-    Do NOT call for questions about the saved trip — use answer_trip_question.
+    Use for visa rules, events, and opening hours. Not for flights, stays, weather, or the saved plan.
+    Returns a short answer.
     """
     emit_tool_start(runtime, "web_search")
     state = runtime.state if runtime else {}

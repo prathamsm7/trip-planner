@@ -38,5 +38,5 @@ def supervisor_llm() -> ChatOpenAI:
         api_key=settings.openai_api_key or None,
         store=True,
         use_responses_api=True,
-        reasoning_effort="medium",
+        reasoning_effort="low",
     )
