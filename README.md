@@ -1,24 +1,27 @@
 # Safar AI
 
-Safar is a chat trip planner. You describe a trip, the assistant saves the facts it has, and it fills the results panel with research, weather, flights, trains, hotels, and a day plan.
+Safar is a conversation-based trip planner. You describe a trip in chat, the assistant saves the facts it has, and the results panel fills with destination research, weather, flights, trains, hotels, and a day plan.
 
 ## Features
 
-- One chat for the whole trip. The assistant asks when a required fact is missing.
-- Trip facts: origin, destination, dates, travellers, budget, style, and notes.
-- Destination research: overview, areas, and tips.
-- Weather for the saved destination when dates or a month are known. Shown on the itinerary.
-- Flights, including one way and return. The user can name airports or let the search pick them.
-- Trains in two steps: find station codes, then search those codes.
-- Hotels, with optional stay type, budget, and area.
-- Pick a saved flight, train, or hotel from the results.
-- Build a day plan, then change a specific activity.
-- Ask about the saved trip, including a day, a selection, the weather, or the research.
-- Look up a trip fact that is not saved yet, such as a visa rule, opening hours, or a local event.
-- Live progress while a tool runs.
-- A sidebar of saved trips when Postgres is configured.
-- Safety checks on the user message, the assistant reply, and tool text.
-- A DeepEval suite that scores real conversation dataset.
+- **Chat:** Plan the whole trip in one conversation. The assistant asks when a required fact is missing, streams replies, and shows live progress.
+- **Trip details:** Save origin, destination, dates, duration, month, travellers, budget, style, transport mode, stay type, preferences, and notes.
+- **Destination research:** Overview, areas, attractions, local transport, airports, stations, food, and tips.
+- **Weather:** Forecast or typical weather for the destination when dates or a month are known. Shown on the itinerary.
+- **Flights:** One-way and return search. Name airports or let the search pick them. Nearby airports are suggested when none are found.
+- **Trains:** Find station codes, then search those codes. One-way and return, with classes, availability, fares, and alternate stations.
+- **Hotels:** Search stays with optional stay type, budget, and area. Compare up to three hotels.
+- **Selections:** Pick a flight, train, or hotel in the panel or in chat, including preferences such as cheapest or morning.
+- **Day plan:** Build a morning, afternoon, and evening plan, then revise a specific activity or rebuild around selections.
+- **Plan update prompt:** After a selection change, choose whether to update the day plan or keep the current one.
+- **Trip questions:** Ask about the saved plan, a selection, weather, or research.
+- **Web lookup:** Look up a fact that is not saved yet, such as a visa rule, opening hours, or a local event.
+- **Results panel:** Tabs for itinerary, flights, trains, hotels, and a package summary with an estimated total.
+- **Package card:** Jump from chat to itinerary, flights, trains, hotels, or the package.
+- **Saved trips:** Sidebar to open, start, or delete trips when Postgres is configured. Reopening a trip restores the chat and results.
+- **Future trips only:** Non-trip requests are declined. Dates more than 3 months out are confirmed before searching.
+- **Safety:** Redacts emails, card numbers, and API keys, and blocks jailbreaks, abuse, and unsafe content.
+- **Evals:** DeepEval scores live conversations for chat, trip details, weather, stays, flights, trains, web lookup, the day plan, and guardrails.
 
 ## What is working
 
@@ -26,10 +29,8 @@ Safar is a chat trip planner. You describe a trip, the assistant saves the facts
 - Frontend on Vercel. Backend on Render.
 - `API_URL` is read by the Next.js server and used to forward `/api`. It has no `NEXT_PUBLIC_` prefix.
 - Chat turns stream over server-sent events.
-- Flights and hotels come from SerpAPI. Weather and open web facts come from Tavily. Trains come from RailCore after a station lookup.
-- Trip state is stored in Postgres when `DATABASE_URL` or `CHECKPOINT_POSTGRES_URL` is set. Without that, state stays in memory and is lost when the API process restarts.
-- Bus and car search are not available. The assistant says so instead of inventing those results.
-- Messages that are not about a trip, including news, jailbreaks, abuse, and past dates, are refused before a search starts.
+- Flights, hotels, destination research, airport lookup, station lookup, and open trip facts come from SerpAPI. Weather comes from Tavily. Trains come from RailCore after a station lookup.
+- Trip state is stored in Postgres when `DATABASE_URL` or `CHECKPOINT_POSTGRES_URL` is set. A dropped Postgres connection is reopened on the next query.
 - DeepEval cases cover chat, the trip brief, weather, stays, flights, trains, web lookup, the day plan, and guardrails.
 
 ## Safety
@@ -62,6 +63,13 @@ Each case has the user message, the tools that should run, and what the reply sh
 - whether the reply agrees with the expected answer
 
 Results are uploaded to Confident AI when `CONFIDENT_API_KEY` is set.
+
+Unit tests:
+
+```bash
+cd app/backend
+uv run pytest
+```
 
 ## Stack
 
@@ -101,13 +109,13 @@ Required:
 | Name | Used for |
 | --- | --- |
 | `OPENAI_API_KEY` | Supervisor, planning, extraction, and the safety classifier |
-| `SERPAPI_API_KEY` | Flights, hotels, and destination research |
+| `SERPAPI_API_KEY` | Flights, hotels, destination research, airport lookup, station lookup, and open trip facts |
 
 Needed for that feature:
 
 | Name | Used for |
 | --- | --- |
-| `TAVILY_API_KEY` | Weather and open trip facts |
+| `TAVILY_API_KEY` | Weather |
 | `RAILCORE_API_KEY` | Train search after station codes are known |
 | `DATABASE_URL` | Postgres checkpoints and the saved-trip list. `CHECKPOINT_POSTGRES_URL` is the same connection under another name. With neither, state stays in memory |
 | `GOOGLE_API_KEY` | Loaded for a Gemini judge. The current eval script scores with `EVALS_MODEL` and does not read this key yet |
