@@ -18,7 +18,8 @@ def build_itinerary(
 ) -> Command:
     """Build or revise the day plan. Needs a destination and a trip length already saved.
 
-    mode: "build" or "revise". 
+    If Current trip already has them, call this. Do not ask the user to repeat the dates or length.
+    mode: "build" or "revise".
     instructions: required for revise, the change to make.
     Do not call to answer a question about the saved plan.
     Returns one status sentence. The plan goes to the plan panel.

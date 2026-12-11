@@ -1,6 +1,7 @@
 "use client";
 
 import { SavedTripMetadata } from "@/lib/api";
+import { Trash2 } from "lucide-react";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -27,110 +28,81 @@ export function Sidebar({
       const s = new Date(start);
       const e = end ? new Date(end) : null;
       if (!e || start === end) {
-        return s.toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        });
+        return s.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
       }
       const sStr = s.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-      const eStr = e.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      });
-      return `${sStr} - ${eStr}`;
+      const eStr = e.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+      return `${sStr} – ${eStr}`;
     } catch {
-      return `${start} - ${end}`;
+      return `${start} – ${end}`;
     }
   };
 
   const getTripLabel = (trip: SavedTripMetadata) => {
     const origin = trip.origin?.trim();
     const destination = trip.destination?.trim();
-    if (origin && destination) {
-      return `${origin} → ${destination}`;
-    }
-    if (destination) {
-      return `Trip to ${destination}`;
-    }
-    return "New Trip Planner";
+    if (origin && destination) return `${origin} → ${destination}`;
+    if (destination) return `Trip to ${destination}`;
+    return "New trip";
   };
 
   return (
     <aside
-      className={`shrink-0 h-full border-r bg-[#1a2744] text-white flex flex-col transition-all duration-300 ${
-        isOpen ? "w-[280px]" : "w-0 overflow-hidden border-r-0"
+      className={`z-30 flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-[#E2E8F0] bg-white transition-all duration-200 dark:border-surface-700 dark:bg-surface-900 max-[959px]:fixed max-[959px]:bottom-0 max-[959px]:left-0 max-[959px]:top-14 max-[959px]:h-auto max-[959px]:shadow-card ${
+        isOpen
+          ? "w-[248px] min-w-[248px] border-r"
+          : "w-0 min-w-0 border-r-0 max-[959px]:w-[248px] max-[959px]:min-w-[248px] max-[959px]:-translate-x-full"
       }`}
     >
-      <div className="p-4 border-b border-white/10 flex items-center justify-between shrink-0">
-        <h2 className="font-semibold text-lg tracking-tight text-white/90">Your Trips</h2>
-        <button
-          type="button"
-          onClick={onToggle}
-          className="p-1 hover:bg-white/10 rounded transition-colors text-white/70 hover:text-white lg:hidden"
-          title="Close sidebar"
-          aria-label="Close sidebar"
-        >
-          ✕
-        </button>
-      </div>
-
-      <div className="p-3 shrink-0">
+      <div className="flex min-h-0 min-w-[248px] flex-1 flex-col gap-3 overflow-y-auto p-3.5">
         <button
           type="button"
           onClick={onNewTrip}
-          className="w-full flex items-center justify-center gap-2 py-2 px-3 border border-white/20 hover:border-white/40 bg-white/5 hover:bg-white/10 rounded-lg text-sm font-medium transition-all text-white/90 hover:text-white"
+          className="w-full rounded-[11px] bg-terracotta-500 py-2.5 text-sm font-semibold text-white hover:bg-terracotta-600"
         >
-          <span>＋</span> Plan New Trip
+          + New Trip
         </button>
-      </div>
-
-      <div className="flex-1 overflow-y-auto space-y-1 p-3">
+        <div className="flex justify-between px-1 font-mono text-[0.68rem] text-stone-500">
+          <span>SAVED TRIPS</span>
+          <span>{savedTrips.length}</span>
+        </div>
         {savedTrips.length === 0 ? (
-          <div className="text-center py-8 px-4">
-            <p className="text-sm text-white/40">No trips planned yet.</p>
-            <p className="text-xs text-white/30 mt-1">Start chatting to design your first trip package!</p>
-          </div>
+          <p className="px-1 text-sm text-stone-500">No trips planned yet.</p>
         ) : (
           savedTrips.map((trip) => {
             const isActive = trip.thread_id === activeThreadId;
-            const label = getTripLabel(trip);
             const dates = formatDateRange(trip.start_date, trip.end_date);
-
             return (
               <div
                 key={trip.thread_id}
-                className={`group flex items-center justify-between rounded-lg transition-all text-left ${
+                className={`flex items-center justify-between gap-2 rounded-xl border px-2 py-2 ${
                   isActive
-                    ? "bg-white/10 text-white font-medium shadow-sm border border-white/10"
-                    : "text-white/70 hover:text-white hover:bg-white/5"
+                    ? "border-terracotta-500/40 bg-terracotta-500/10"
+                    : "border-transparent hover:bg-editorial-sand dark:hover:bg-surface-850"
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => onSelectTrip(trip.thread_id)}
-                  className="flex-1 min-w-0 p-3 block outline-none"
-                >
-                  <p className="text-sm truncate pr-2 font-medium">{label}</p>
-                  {dates && <p className="text-[11px] text-white/40 mt-0.5">{dates}</p>}
+                <button type="button" onClick={() => onSelectTrip(trip.thread_id)} className="min-w-0 flex-1 px-1 text-left">
+                  <p className="truncate text-sm font-semibold">{getTripLabel(trip)}</p>
+                  {dates && <p className="truncate text-[11px] text-stone-500">{dates}</p>}
                 </button>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDeleteTrip(trip.thread_id);
-                  }}
-                  className="p-2 opacity-0 group-hover:opacity-100 hover:bg-white/10 rounded-md transition-all mr-2 text-white/40 hover:text-safar-red shrink-0"
-                  title="Delete trip"
+                  onClick={() => onDeleteTrip(trip.thread_id)}
+                  className="rounded-md p-1.5 text-stone-400 hover:bg-rose-500/10 hover:text-rose-600"
                   aria-label={`Delete trip to ${trip.destination || "destination"}`}
                 >
-                  🗑️
+                  <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
             );
           })
         )}
+        <button type="button" onClick={onToggle} className="mt-auto text-left text-xs font-semibold text-stone-500 min-[960px]:hidden">
+          Close
+        </button>
+      </div>
+      <div className="min-w-[248px] shrink-0 border-t border-[#E2E8F0] px-3.5 py-2.5 font-mono text-[0.68rem] text-stone-500 dark:border-surface-700">
+        Trip threads & selections saved
       </div>
     </aside>
   );

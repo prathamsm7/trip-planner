@@ -11,6 +11,7 @@ import {
   type SavedTripMetadata,
 } from "@/lib/api";
 import { capSelections } from "@/lib/selectionCaps";
+import { takeFreshHandoff } from "@/lib/plannerHandoff";
 import type {
   ChatMessage,
   FlightsData,
@@ -190,7 +191,28 @@ export function useSafarTrip() {
   useEffect(() => {
     if (initRef.current) return;
     initRef.current = true;
+    const fresh = takeFreshHandoff();
     (async () => {
+      if (fresh) {
+        try {
+          const created = await createThread();
+          localStorage.setItem(THREAD_KEY, created);
+          setThreadId(created);
+          setMessages([
+            {
+              id: uid(),
+              role: "assistant",
+              content: "Starting a fresh trip. Where would you like to go?",
+            },
+          ]);
+          await refreshSavedTrips();
+        } catch (e) {
+          console.error("Failed to start a trip", e);
+        } finally {
+          setIsLoadingThread(false);
+        }
+        return;
+      }
       let trips: SavedTripMetadata[] = [];
       try {
         const res = await listTrips();
@@ -217,7 +239,7 @@ export function useSafarTrip() {
       }
       await loadThread(id);
     })();
-  }, [loadThread]);
+  }, [loadThread, refreshSavedTrips]);
 
   const handleEvent = useCallback((event: StreamEvent) => {
     if (event.type === "step_start" && event.node && event.label) {
@@ -273,6 +295,8 @@ export function useSafarTrip() {
     }
     if (event.type === "done" && event.snapshot) {
       const prev = preStreamSnapshot.current;
+      setSteps([]);
+      setIsStreaming(false);
       setSnapshot(event.snapshot);
 
       const itineraryIsNew = event.snapshot.itinerary && !prev?.itinerary;
@@ -324,6 +348,7 @@ export function useSafarTrip() {
           { id: uid(), role: "assistant", content: msg },
         ]);
       } finally {
+        setSteps([]);
         setIsStreaming(false);
       }
     },
@@ -428,6 +453,7 @@ export function useSafarTrip() {
     itinerary: snapshot?.itinerary as Itinerary | undefined,
     weather: snapshot?.weather as WeatherOutlook | undefined,
     destinationAbout: snapshot?.destination_about ?? "",
+    research: snapshot?.research ?? null,
     flights: snapshot?.flights_data as FlightsData | undefined,
     trains: (snapshot?.trains ?? null) as TrainsData | null,
     hotels: (snapshot?.hotel_search_results ?? null) as HotelProperty[] | null,

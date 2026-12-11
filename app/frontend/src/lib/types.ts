@@ -21,12 +21,32 @@ export interface TripSnapshot {
   structured?: Record<string, unknown> | null;
   weather?: WeatherOutlook | null;
   destination_about?: string;
+  research?: DestinationResearch | null;
   itinerary?: Itinerary | null;
   hotel_search_results?: HotelProperty[];
   flights_data?: FlightsData;
   trains?: TrainsData | null;
   selections?: Selections;
   messages?: { role: string; content: string }[];
+}
+
+export interface ResearchPlace {
+  name?: string;
+  code?: string;
+  area?: string;
+  location?: string;
+  notes?: string;
+}
+
+export interface DestinationResearch {
+  overview?: string;
+  areas?: string[];
+  attractions?: ResearchPlace[];
+  local_transport?: string;
+  airports?: ResearchPlace[];
+  stations?: ResearchPlace[];
+  food?: string;
+  tips?: string[];
 }
 
 export interface WeatherDay {
@@ -161,6 +181,8 @@ export interface Selections {
   returnFlightIndex?: number | null;
   outboundTrainIndex?: number | null;
   returnTrainIndex?: number | null;
+  outboundTrainClass?: string | null;
+  returnTrainClass?: string | null;
   hotelIndices?: number[];
 }
 

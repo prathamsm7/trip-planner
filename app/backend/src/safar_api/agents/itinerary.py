@@ -11,7 +11,8 @@ from safar_api.agents.base import AgentResult
 from safar_api.agents.selections import resolve_selections
 from safar_api.logging_config import log_exception
 from safar_api.services.llm import planning_llm
-from safar_api.trip.results import Itinerary, make_artifact
+from safar_api.services.weather_client import get_weather_outlook
+from safar_api.trip.results import Itinerary, WeatherOutlook, make_artifact
 from safar_api.trip.state import AgentState
 
 logger = logging.getLogger(__name__)
@@ -114,6 +115,31 @@ def _validate(itinerary: Itinerary, expected_days: int | None) -> list[str]:
     return problems
 
 
+def _weather_for_plan(state: AgentState) -> tuple[dict, dict]:
+    """Return weather for the prompt and a state update when the outlook was missing."""
+    brief = state.brief
+    current = state.weather.data if state.weather and isinstance(state.weather.data, dict) else {}
+    if current.get("summary") or current.get("days"):
+        return current, {}
+    if not brief.destination:
+        return {}, {}
+    try:
+        raw = get_weather_outlook(
+            brief.destination,
+            start_date=brief.start_date,
+            end_date=brief.end_date,
+            month=brief.month,
+        )
+        outlook = WeatherOutlook.model_validate(raw)
+    except Exception as exc:
+        log_exception(logger, "weather lookup during itinerary failed", exc, context={"destination": brief.destination})
+        return {}, {}
+    if outlook.source == "unknown" and not outlook.days and not outlook.summary:
+        return {}, {}
+    data = outlook.model_dump()
+    return data, {"weather": make_artifact("weather", brief, outlook)}
+
+
 def _build(state: AgentState, instructions: str) -> AgentResult:
     brief = state.brief
     duration = brief.resolved_duration_days()
@@ -125,7 +151,7 @@ def _build(state: AgentState, instructions: str) -> AgentResult:
         )
 
     research = state.research.data if state.research else {}
-    weather = state.weather.data if state.weather else {}
+    weather, weather_update = _weather_for_plan(state)
     travel = _travel_context(state)
     system = """
 You are a senior travel operations planner.
@@ -201,7 +227,7 @@ WEATHER:
         status="ok",
         summary=result.summary or f"{duration}-day itinerary for {brief.destination} is ready.",
         detail="Building itinerary",
-        updates={"itinerary": artifact},
+        updates={"itinerary": artifact, **weather_update},
     )
 
 

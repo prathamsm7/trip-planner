@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     openai_weather_model: str = "gpt-4o-mini"
     openai_orchestrator_model: str = "gpt-6-luna"
     evals_model: str = "gpt-4o-mini"
-    agent_max_steps: int = 10
+    agent_max_steps: int = 16
     serpapi_timeout_s: float = 45.0
     # Context size controls (token savings)
     agent_tool_observation_chars: int = 4000

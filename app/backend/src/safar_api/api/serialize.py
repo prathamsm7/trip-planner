@@ -20,7 +20,7 @@ def _artifact_patch(kind: str, update: dict[str, Any]) -> dict[str, Any]:
     if kind == "weather":
         return {"weather": data}
     if kind == "research":
-        return {"destination_about": data.get("overview") or ""}
+        return {"destination_about": data.get("overview") or "", "research": data}
     return {}
 
 

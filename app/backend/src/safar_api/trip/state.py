@@ -253,6 +253,7 @@ def snapshot_from_agent_state(values: dict[str, Any]) -> dict[str, Any]:
         "structured": structured,
         "weather": weather_data,
         "destination_about": research_data.get("overview", "") if research_data else "",
+        "research": research_data or None,
         "itinerary": itinerary_data,
         "hotel_search_results": stays_data.get("properties") if stays_data else None,
         "flights_data": flights_data if flights_data else {},

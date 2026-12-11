@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import type { FlightsData, FlightOption, FlightLegBundle, Selections } from "@/lib/types";
 
 interface Props {
@@ -15,22 +16,29 @@ function legList(leg?: FlightLegBundle | null) {
 }
 
 export function FlightsTab({ flights, source, dest, selections, onSelections }: Props) {
+  const [mode, setMode] = useState<"oneway" | "return">("oneway");
   const depCode = flights?.airport_meta?.departure_airport_code ?? source.slice(0, 3).toUpperCase();
   const arrCode = flights?.airport_meta?.arrival_airport_code ?? dest.slice(0, 3).toUpperCase();
 
   const outboundList = legList(flights?.outbound);
   const returnList = legList(flights?.return_flights);
+  const previousReturnCount = useRef(returnList.length);
+  useEffect(() => {
+    if (previousReturnCount.current === 0 && returnList.length > 0) {
+      setMode("return");
+    }
+    previousReturnCount.current = returnList.length;
+  }, [returnList.length]);
+  const showingReturn = mode === "return";
+  const list = showingReturn ? returnList : outboundList;
+  const selectedIndex = showingReturn ? selections.returnFlightIndex ?? null : selections.outboundFlightIndex ?? null;
 
   const hasSearched =
     flights != null && ("outbound" in flights || "return_flights" in flights);
 
   if (!outboundList.length && !returnList.length) {
     if (!hasSearched) {
-      return (
-        <p className="text-sm text-gray-500">
-          No flight search yet. Ask me to search for flights when you&apos;re ready.
-        </p>
-      );
+      return <EmptyCard>No flight options loaded for this trip yet.</EmptyCard>;
     }
 
     const alternatives = (flights as Record<string, unknown> | undefined)?.alternatives as
@@ -51,7 +59,7 @@ export function FlightsTab({ flights, source, dest, selections, onSelections }: 
           <ul className="space-y-2">
             {alternatives.suggestions.map((s, i) => (
               <li key={i} className="flex items-start gap-2 text-sm text-gray-600">
-                <span className="text-safar-red mt-0.5">•</span>
+                <span className="text-terracotta-500 mt-0.5">•</span>
                 <span>{s}</span>
               </li>
             ))}
@@ -78,34 +86,42 @@ export function FlightsTab({ flights, source, dest, selections, onSelections }: 
       );
     }
 
-    return (
-      <p className="text-sm text-gray-500">
-        No flights found for this route. Check the suggestions in chat.
-      </p>
-    );
+    return <EmptyCard>No flights found for this route. Check the suggestions in chat.</EmptyCard>;
   }
 
   return (
-    <div className="space-y-8">
-      <p className="text-sm text-gray-500">Select one outbound flight and one return flight.</p>
-      <LegSection
-        title={`Outbound · ${depCode} → ${arrCode}${legDateLabel(outboundList) ? ` · ${legDateLabel(outboundList)}` : ""}`}
-        emptyText="No outbound flights found for these dates."
-        list={outboundList}
-        selectedIndex={selections.outboundFlightIndex ?? null}
-        onSelect={(index) =>
-          onSelections({ ...selections, outboundFlightIndex: index })
-        }
-      />
-      <LegSection
-        title={`Return · ${arrCode} → ${depCode}${legDateLabel(returnList) ? ` · ${legDateLabel(returnList)}` : ""}`}
-        emptyText="No return flights found for these dates."
-        list={returnList}
-        selectedIndex={selections.returnFlightIndex ?? null}
-        onSelect={(index) =>
-          onSelections({ ...selections, returnFlightIndex: index })
-        }
-      />
+    <div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-display text-[1.1rem] font-extrabold">Flights</h2>
+          <p className="text-[0.78rem] text-stone-500">
+            {depCode} → {arrCode}
+            {source && dest ? ` · ${source} to ${dest}` : ""}
+          </p>
+        </div>
+        <div className="flex gap-1.5">
+          <ModeButton active={!showingReturn} onClick={() => setMode("oneway")}>One-Way</ModeButton>
+          <ModeButton active={showingReturn} onClick={() => setMode("return")}>Return</ModeButton>
+        </div>
+      </div>
+      {!list.length ? (
+        <EmptyCard>{showingReturn ? "No return flights found for these dates." : "No outbound flights found for these dates."}</EmptyCard>
+      ) : (
+        list.map((flight, index) => (
+          <FlightCard
+            key={`${mode}-${index}`}
+            flight={flight}
+            selected={selectedIndex === index}
+            fareLabel={showingReturn ? "Return" : "One-Way"}
+            onSelect={() =>
+              onSelections({
+                ...selections,
+                ...(showingReturn ? { returnFlightIndex: index } : { outboundFlightIndex: index }),
+              })
+            }
+          />
+        ))
+      )}
     </div>
   );
 }
@@ -120,82 +136,39 @@ function splitStamp(time?: string): { date: string; clock: string } {
   return { date: `${day} ${month}`, clock: `${match[4]}:${match[5]}` };
 }
 
-function legDateLabel(list: FlightOption[]): string {
-  const dates = new Set(
-    list
-      .map((flight) => splitStamp(flight.flights?.[0]?.departure_airport?.time).date)
-      .filter(Boolean),
+function EmptyCard({ children }: { children: string }) {
+  return (
+    <div className="rounded-[18px] border border-[#E2E8F0] bg-white p-4 text-sm text-stone-500 shadow-card dark:border-surface-700 dark:bg-surface-900">
+      {children}
+    </div>
   );
-  if (dates.size === 1) return [...dates][0];
-  return "";
 }
 
-function LegSection({
-  title,
-  emptyText,
-  list,
-  selectedIndex,
-  onSelect,
-}: {
-  title: string;
-  emptyText: string;
-  list: FlightOption[];
-  selectedIndex: number | null;
-  onSelect: (index: number) => void;
-}) {
-  if (!list.length) {
-    return (
-      <section>
-        <h3 className="text-sm font-semibold text-gray-800 mb-2">{title}</h3>
-        <p className="text-sm text-gray-500">{emptyText}</p>
-      </section>
-    );
-  }
-
-  const cheapest = list.reduce((min, f, i) => {
-    const p = f.price ?? Infinity;
-    return p < (list[min]?.price ?? Infinity) ? i : min;
-  }, 0);
-  const fastest = list.reduce((min, f, i) => {
-    const d = f.total_duration ?? Infinity;
-    return d < (list[min]?.total_duration ?? Infinity) ? i : min;
-  }, 0);
-
+function ModeButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) {
   return (
-    <section>
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <h3 className="text-sm font-semibold text-gray-800">{title}</h3>
-        <p className="text-xs text-gray-500">
-          {selectedIndex != null ? "Flight selected" : "Select one option"}
-        </p>
-      </div>
-      <div className="space-y-3">
-        {list.map((flight, index) => (
-          <FlightCard
-            key={`${title}-${index}`}
-            flight={flight}
-            badges={[
-              index === cheapest ? "Cheapest" : null,
-              index === fastest ? "Fastest" : null,
-            ].filter(Boolean) as string[]}
-            selected={selectedIndex === index}
-            onSelect={() => onSelect(index)}
-          />
-        ))}
-      </div>
-    </section>
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-[9px] px-2.5 py-1.5 text-xs font-semibold ${
+        active
+          ? "bg-terracotta-500 text-white"
+          : "border border-[#E2E8F0] bg-editorial-sand dark:border-surface-700 dark:bg-surface-850"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
 
 function FlightCard({
   flight,
-  badges,
   selected,
+  fareLabel,
   onSelect,
 }: {
   flight: FlightOption;
-  badges: string[];
   selected: boolean;
+  fareLabel: string;
   onSelect: () => void;
 }) {
   const leg = flight.flights?.[0];
@@ -204,63 +177,47 @@ function FlightCard({
   const finalArr = last?.arrival_airport ?? leg?.arrival_airport;
   const departs = splitStamp(dep?.time);
   const arrives = splitStamp(finalArr?.time);
+  const stops = (flight.flights?.length ?? 0) > 1 ? `${(flight.flights?.length ?? 1) - 1} stop` : "Non-stop";
+  const route = [dep?.id, finalArr?.id].filter(Boolean).join(" → ");
 
   return (
-    <div
-      className={`border rounded-xl p-4 ${selected ? "ring-2 ring-safar-navy" : ""}`}
+    <article
+      className={`mb-3 rounded-2xl border bg-white p-4 shadow-card dark:bg-surface-900 ${
+        selected ? "border-terracotta-500 shadow-[0_0_0_1px_#0284C7] dark:shadow-[0_0_0_1px_#38BDF8]" : "border-[#E2E8F0] dark:border-surface-700"
+      }`}
     >
-      <div className="flex justify-between items-start gap-4">
-        <div className="flex-1">
-          <div className="flex gap-2 mb-2">
-            {badges.map((b) => (
-              <span
-                key={b}
-                className="text-xs bg-safar-red/10 text-safar-red px-2 py-0.5 rounded"
-              >
-                {b}
-              </span>
-            ))}
-          </div>
-          <p className="font-semibold text-sm">
-            {leg?.airline} {leg?.flight_number}
-            {(flight.flights?.length ?? 0) > 1
-              ? ` · ${(flight.flights?.length ?? 1) - 1} stop`
-              : " · Non-stop"}
-          </p>
-          <div className="flex items-center gap-4 mt-2 text-sm">
-            <div>
-              <p className="font-medium">{departs.clock}</p>
-              {departs.date ? <p className="text-gray-500 text-xs">{departs.date}</p> : null}
-              <p className="text-gray-500 text-xs">{dep?.id}</p>
-            </div>
-            <span className="text-gray-400">
-              {flight.total_duration ? `${flight.total_duration} min` : "—"}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-[0.92rem] font-bold">
+            {leg?.airline || "Flight"}{" "}
+            <span className="font-mono text-[0.76rem] font-normal text-amber-700 dark:text-amber-300">
+              {leg?.flight_number} · {route || stops}
             </span>
-            <div>
-              <p className="font-medium">{arrives.clock}</p>
-              {arrives.date ? <p className="text-gray-500 text-xs">{arrives.date}</p> : null}
-              <p className="text-gray-500 text-xs">{finalArr?.id}</p>
-            </div>
+          </div>
+          <div className="mt-1 font-mono text-[0.76rem] text-stone-500">
+            {departs.clock}
+            {departs.date ? ` ${departs.date}` : ""} → {arrives.clock}
+            {arrives.date ? ` ${arrives.date}` : ""} · {stops}
           </div>
         </div>
-        <div className="text-right">
-          <p className="text-lg font-bold">
-            ₹{flight.price?.toLocaleString("en-IN") ?? "—"}
-          </p>
-          <p className="text-xs text-gray-500">{flight.type ?? "One way"}</p>
+        <div className="flex items-center gap-3">
+          <div className="text-right">
+            <div className="font-mono text-[0.95rem] font-extrabold">
+              {flight.price != null ? `₹${flight.price.toLocaleString("en-IN")}` : "—"}
+            </div>
+            <div className="text-[0.68rem] text-stone-500">{fareLabel}</div>
+          </div>
           <button
             type="button"
             onClick={onSelect}
-            className={`mt-2 px-4 py-1.5 rounded text-sm font-medium ${
-              selected
-                ? "bg-green-600 text-white"
-                : "bg-safar-red text-white hover:bg-red-700"
+            className={`rounded-[9px] px-2.5 py-1.5 text-xs font-semibold ${
+              selected ? "bg-terracotta-500 text-white" : "border border-[#E2E8F0] bg-editorial-sand dark:border-surface-700 dark:bg-surface-850"
             }`}
           >
             {selected ? "Selected" : "Select"}
           </button>
         </div>
       </div>
-    </div>
+    </article>
   );
 }

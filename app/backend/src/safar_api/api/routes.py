@@ -105,8 +105,10 @@ def _sse_response(gen):
         gen,
         media_type="text/event-stream",
         headers={
-            "Cache-Control": "no-cache",
+            # no-transform keeps Next from gzip-buffering this stream.
+            "Cache-Control": "no-cache, no-transform",
             "Connection": "keep-alive",
+            "Content-Encoding": "identity",
             "X-Accel-Buffering": "no",
         },
     )

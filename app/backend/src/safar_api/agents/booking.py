@@ -32,12 +32,14 @@ logger = logging.getLogger(__name__)
 
 
 def _merge_search_fields(brief, **fields: str | None):
-    """Copy destination/dates passed on a search tool into the brief."""
-    payload = {
-        key: value.strip()
-        for key, value in fields.items()
-        if isinstance(value, str) and value.strip()
-    }
+    """Fill a missing trip date from a search. Do not replace dates already saved."""
+    payload = {}
+    for key, value in fields.items():
+        if not isinstance(value, str) or not value.strip():
+            continue
+        if key in ("start_date", "end_date") and getattr(brief, key, ""):
+            continue
+        payload[key] = value.strip()
     if not payload:
         return brief, False
     updated, changed = apply_trip_update(brief, TripUpdate(**payload))
@@ -241,9 +243,12 @@ def _ask_for_another_airport(origin: str, destination: str, dep: str, arr: str, 
     else:
         summary = f"I could not identify airports for {origin} → {destination}."
     if others:
-        summary += f" Other airports: {_airport_labels(others)}. Tell me which one to search."
+        summary += (
+            f" Other airports: {_airport_labels(others)}. "
+            "Ask which airport code to search. Keep the trip origin and destination unchanged."
+        )
     else:
-        summary += " Tell me another city or the IATA codes to search."
+        summary += " Ask for an airport code to search. Keep the trip origin and destination unchanged."
     return summary, {"nearby_airports": others, "suggestions": [summary], "ask_user": True}
 
 
@@ -291,14 +296,105 @@ def _keep_unsearched_flight_legs(state: AgentState, result: FlightsResult, legs:
     return result
 
 
+def _saved_flight_data(state: AgentState) -> dict:
+    if state.flights and isinstance(state.flights.data, dict):
+        return state.flights.data
+    return {}
+
+
+def _return_only_search(
+    *,
+    asked_start: str,
+    asked_end: str,
+    trip_start: str,
+    trip_end: str,
+    arg_dep: str,
+    arg_arr: str,
+    saved: dict,
+) -> bool:
+    """A later return search must stay on the return leg.
+
+    The model sometimes sends the return date as start_date, or names the
+    airports in the return direction. Either one used to replace outbound.
+    """
+    outbound_ready = _flight_leg_has_results(saved.get("outbound"))
+    if asked_end and not asked_start and outbound_ready:
+        return True
+    if not outbound_ready:
+        return False
+    meta = saved.get("airport_meta") if isinstance(saved.get("airport_meta"), dict) else {}
+    saved_dep = str(meta.get("departure_airport_code") or "").upper()
+    saved_arr = str(meta.get("arrival_airport_code") or "").upper()
+    if saved_dep and saved_arr and arg_dep == saved_arr and arg_arr == saved_dep:
+        return True
+    if trip_end and asked_start == trip_end and asked_start != trip_start:
+        return True
+    if trip_end and asked_end == trip_end and asked_start == trip_end:
+        return True
+    return False
+
+
 def find_flights(call: dict[str, Any], state: AgentState) -> AgentResult:
     args = call.get("args") or {}
     asked_start = (args.get("start_date") or "").strip()
     asked_end = (args.get("end_date") or "").strip()
+    trip_start = (state.brief.start_date or "").strip()
+    trip_end = (state.brief.end_date or "").strip()
+    saved_flights = _saved_flight_data(state)
+    arg_dep = _normalize_arg_code(args.get("departure_airport") or args.get("dep_id"))
+    arg_arr = _normalize_arg_code(args.get("arrival_airport") or args.get("arr_id"))
+    return_only = _return_only_search(
+        asked_start=asked_start,
+        asked_end=asked_end,
+        trip_start=trip_start,
+        trip_end=trip_end,
+        arg_dep=arg_dep,
+        arg_arr=arg_arr,
+        saved=saved_flights,
+    )
+    # A refresh of the outbound day is an outbound search, even if saved airports were reversed.
+    if args.get("refresh") and asked_start and asked_start == trip_start and not asked_end:
+        return_only = False
+    airport_pick = bool(
+        (args.get("departure_airport") or args.get("dep_id") or args.get("arrival_airport") or args.get("arr_id") or "").strip()
+    )
+    # Choosing an alternate airport for the outbound flight must not search the return date.
+    if (
+        not return_only
+        and airport_pick
+        and asked_end
+        and not asked_start
+        and trip_start
+        and not _flight_leg_has_results(saved_flights.get("outbound"))
+    ):
+        asked_start = trip_start
+        asked_end = ""
+    # Outbound flies on the trip start. The return date is not an outbound date.
+    if (
+        not return_only
+        and trip_start
+        and asked_start
+        and trip_end
+        and asked_start == trip_end
+        and asked_start != trip_start
+    ):
+        logger.info("flight outbound date %s corrected to trip start %s", asked_start, trip_start)
+        asked_start = trip_start
     # The agent passes end_date only for a return. A saved trip end date does not.
-    legs = {"return"} if asked_end else set()
-    if asked_start or not asked_end:
-        legs.add("outbound")
+    if return_only:
+        legs = {"return"}
+        if asked_end and asked_end != trip_start:
+            pass
+        elif asked_start and asked_start != trip_start:
+            asked_end = asked_start
+        elif trip_end:
+            asked_end = trip_end
+    else:
+        legs = {"return"} if asked_end else set()
+        if asked_start or not asked_end:
+            legs.add("outbound")
+    if trip_start and "outbound" in legs and not asked_start:
+        asked_start = trip_start
     brief, dates_saved = _merge_search_fields(
         state.brief,
         start_date=asked_start or None,
@@ -326,8 +422,6 @@ def find_flights(call: dict[str, Any], state: AgentState) -> AgentResult:
             error="missing_fields",
         )
 
-    arg_dep = _normalize_arg_code(args.get("departure_airport") or args.get("dep_id"))
-    arg_arr = _normalize_arg_code(args.get("arrival_airport") or args.get("arr_id"))
     user_override = bool(arg_dep or arg_arr)
     # User-selected airports always re-search, even if a prior flights artifact matches.
     if (
@@ -342,16 +436,42 @@ def find_flights(call: dict[str, Any], state: AgentState) -> AgentResult:
         if outbound_ready and return_ready:
             return AgentResult(status="skipped", summary="Flight results already available.")
 
-    dep, arr, nearby = _resolve_airports(state, args)
-    if arg_dep:
-        dep = arg_dep
-    if arg_arr:
-        arr = arg_arr
+    saved_meta = saved_flights.get("airport_meta") if isinstance(saved_flights.get("airport_meta"), dict) else {}
+    saved_dep = str(saved_meta.get("departure_airport_code") or "").upper()
+    saved_arr = str(saved_meta.get("arrival_airport_code") or "").upper()
+    if return_only and _valid_iata(saved_dep) and _valid_iata(saved_arr) and not (arg_dep and arg_arr):
+        dep, arr, nearby = saved_dep, saved_arr, []
+    else:
+        dep, arr, nearby = _resolve_airports(state, args)
+        if arg_arr and not arg_dep and not return_only:
+            # An alternate arrival keeps the origin city's departure airport.
+            home_dep, _, home_nearby = _extract_airports_from_serp(state.brief.origin, state.brief.destination)
+            if home_dep:
+                dep = home_dep
+            if home_nearby:
+                nearby = home_nearby
+        if arg_dep:
+            dep = arg_dep
+        if arg_arr:
+            arr = arg_arr
     summary, alternatives = _ask_for_another_airport(brief.origin, brief.destination, dep, arr, nearby)
     if not (_valid_iata(dep) and _valid_iata(arr)):
         return _flights_not_found(state, brief, dep, arr, legs, summary, alternatives, "no_airport", dates_saved)
 
-    logger.info("flight search | %s→%s (%s)", dep, arr, "+".join(sorted(legs)))
+    return_from, return_to = arr, dep
+    if return_only and arg_dep and arg_arr and not (arg_dep == saved_dep and arg_arr == saved_arr):
+        # Named codes already describe the return direction.
+        return_from, return_to = dep, arr
+    elif return_only and not (arg_dep and arg_arr):
+        return_from = arg_dep or saved_arr or arr
+        return_to = arg_arr or saved_dep or dep
+
+    logger.info(
+        "flight search | %s→%s (%s)",
+        return_from if legs == {"return"} else dep,
+        return_to if legs == {"return"} else arr,
+        "+".join(sorted(legs)),
+    )
     outbound_bundle: dict = {}
     return_bundle: dict = {}
     airports: list = []
@@ -360,7 +480,12 @@ def find_flights(call: dict[str, Any], state: AgentState) -> AgentResult:
             outbound_bundle = search_one_way_flights(start, dep, arr, brief.travellers)
             airports.extend(outbound_bundle.get("airports") or [])
         if "return" in legs:
-            return_bundle = search_one_way_flights(end, arr, dep, brief.travellers)
+            return_bundle = search_one_way_flights(
+                end,
+                return_from if return_only else arr,
+                return_to if return_only else dep,
+                brief.travellers,
+            )
             airports.extend(return_bundle.get("airports") or [])
     except Exception as exc:
         log_exception(
@@ -402,12 +527,28 @@ def find_flights(call: dict[str, Any], state: AgentState) -> AgentResult:
         ),
         legs,
     )
+    if return_only and saved_meta:
+        result.airport_meta = dict(saved_meta)
+        if isinstance(saved_flights.get("airports"), list):
+            result.airports = list(saved_flights.get("airports") or [])
+    if "outbound" in legs and "return" not in legs:
+        kept_return = result.return_flights.best_flights or result.return_flights.other_flights
+        first = kept_return[0] if kept_return else None
+        legs_flown = first.get("flights") if isinstance(first, dict) else None
+        departure = ""
+        if isinstance(legs_flown, list) and legs_flown and isinstance(legs_flown[0], dict):
+            departure = str((legs_flown[0].get("departure_airport") or {}).get("id") or "").upper()
+        if departure and departure == dep:
+            result.return_flights = FlightLegBundle()
     if outbound_count or return_count:
         parts = []
         if "outbound" in legs:
             parts.append(f"{outbound_count} outbound ({dep}→{arr})")
         if "return" in legs:
-            parts.append(f"{return_count} return ({arr}→{dep})")
+            if return_only:
+                parts.append(f"{return_count} return ({return_from}→{return_to})")
+            else:
+                parts.append(f"{return_count} return ({arr}→{dep})")
         return AgentResult(
             status="ok",
             summary=f"Found {' and '.join(parts)} flights.",
@@ -460,9 +601,23 @@ def _stay_shortlist(properties: list[dict]) -> list[StayShortlistItem]:
 
 def find_stays(call: dict[str, Any], state: AgentState) -> AgentResult:
     args = call.get("args") or {}
+    saved_destination = (state.brief.destination or "").strip()
+    requested_destination = (args.get("destination") or "").strip()
+    # Hotels belong to the saved trip city. An airport city must not replace it.
+    destination_to_save = None if saved_destination else requested_destination or None
+    if (
+        saved_destination
+        and requested_destination
+        and requested_destination.lower() != saved_destination.lower()
+    ):
+        logger.info(
+            "stay search kept destination %r and ignored %r",
+            saved_destination,
+            requested_destination,
+        )
     brief, brief_saved = _merge_search_fields(
         state.brief,
-        destination=args.get("destination"),
+        destination=destination_to_save,
         start_date=args.get("start_date"),
         end_date=args.get("end_date"),
     )

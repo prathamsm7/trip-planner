@@ -21,8 +21,9 @@ def search_stays(
     refresh: bool = False,
     runtime: ToolRuntime = None,  # type: ignore[assignment]
 ) -> Command:
-    """Search hotels. Needs destination, start_date, and end_date (YYYY-MM-DD).
+    """Search hotels for the saved destination. Needs start_date and end_date (YYYY-MM-DD).
 
+    Do not pass an airport or station city. The stay search always uses the saved destination.
     stay_type, budget (low, medium, high), and area are optional.
     refresh: true only to search again. Do not call to pick a hotel already listed.
     Returns one status sentence. Options go to the stays panel.

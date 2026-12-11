@@ -9,7 +9,11 @@ function backendUrl(): string {
       "Set API_URL on Vercel to the public backend URL (https://...), then redeploy. A missing value falls back to localhost, and Vercel blocks that with DNS_HOSTNAME_RESOLVED_PRIVATE.",
     );
   }
-  return configured || "http://localhost:8000";
+  // Local dev runs the API beside Next. A remote API_URL is for deployment.
+  if (process.env.NODE_ENV !== "production") {
+    return "http://127.0.0.1:8000";
+  }
+  return configured || "http://127.0.0.1:8000";
 }
 
 const apiUrl = backendUrl();

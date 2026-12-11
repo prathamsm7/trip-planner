@@ -18,12 +18,6 @@ def run_weather(call: dict[str, Any], state: AgentState) -> AgentResult:
     brief = state.brief
     if not brief.destination:
         return AgentResult(status="failed", summary="Missing destination.", error="missing_fields")
-    if not brief.has_exact_dates() and not brief.month:
-        return AgentResult(
-            status="failed",
-            summary="Need dates or a month for weather.",
-            error="missing_fields",
-        )
 
     args = call.get("args") or {}
     refresh = bool(args.get("refresh"))

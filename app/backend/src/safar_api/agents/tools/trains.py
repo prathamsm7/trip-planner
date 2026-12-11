@@ -19,9 +19,10 @@ def search_railway_stations(
     end_date: str | None = None,
     runtime: ToolRuntime = None,  # type: ignore[assignment]
 ) -> Command:
-    """Find up to 3 railway station codes per city. Does not search trains.
+    """Find up to 3 railway station codes for the saved trip cities. Does not search trains.
 
-    origin and destination are required city names. Dates are optional, YYYY-MM-DD.
+    Uses the saved origin and destination. Do not pass an alternate station's city.
+    Dates are optional, YYYY-MM-DD.
     Returns the station names and codes. If none are found, stop. Do not call search_trains.
     """
     emit_tool_start(runtime, "search_railway_stations")
@@ -54,7 +55,8 @@ def search_trains(
     """Search trains using station codes already saved. Does not look up stations.
 
     start_date: outbound, YYYY-MM-DD. end_date: return only. Omit end_date for one way.
-    origin_station and destination_station: a saved station name or code, only when the user picks one.
+    origin_station and destination_station: a saved station name or code when the user picks one.
+    An alternate station does not change the trip origin or destination.
     Returns one status sentence. Options go to the trains panel.
     """
     emit_tool_start(runtime, "search_trains")

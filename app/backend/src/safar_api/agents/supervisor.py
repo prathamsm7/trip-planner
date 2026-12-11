@@ -33,6 +33,7 @@ def brief_summary(brief: TripBrief) -> str:
         "destination",
         "start_date",
         "end_date",
+        "duration_days",
         "month",
         "travellers",
         "budget",
@@ -79,8 +80,21 @@ def current_trip_text(state: dict) -> str:
                 f"- flights: {status} outbound={outbound_count} return={return_count} {route}"
             )
             alternatives = data.get("alternatives") or {}
-            if alternatives.get("ask_user") or (outbound_count + return_count) == 0:
-                lines.append("  NOTE: ask user for alternate airport/destination if needed")
+            nearby = alternatives.get("nearby_airports") or []
+            if nearby:
+                codes = ", ".join(
+                    f"{item.get('code')} {item.get('name') or ''}".strip()
+                    for item in nearby
+                    if isinstance(item, dict) and item.get("code")
+                )
+                lines.append(
+                    "  Alternate airports for search only. Do not change origin or destination: "
+                    + codes
+                )
+            elif alternatives.get("ask_user") or (outbound_count + return_count) == 0:
+                lines.append(
+                    "  NOTE: ask which airport code to search. Do not change origin or destination."
+                )
         elif name == "trains" and data:
             origin_code = (data.get("origin_station") or {}).get("code") or "?"
             destination_code = (data.get("destination_station") or {}).get("code") or "?"
@@ -90,6 +104,17 @@ def current_trip_text(state: dict) -> str:
                 f"outbound={len(data.get('outbound') or [])} "
                 f"return={len(data.get('return') or [])}"
             )
+            fallbacks = (data.get("alternatives") or {}).get("fallback_stations") or []
+            if fallbacks:
+                codes = ", ".join(
+                    f"{item.get('code')} {item.get('name') or ''}".strip()
+                    for item in fallbacks
+                    if isinstance(item, dict) and item.get("code")
+                )
+                lines.append(
+                    "  Alternate stations for search only. Do not change origin or destination: "
+                    + codes
+                )
         elif name == "stays" and data:
             lines.append(f"- stays: {status} options={len(data.get('properties') or [])}")
         else:
@@ -103,7 +128,7 @@ You are Safar, a trip planning assistant.
 Today's date: {today}
 
 Plan future trips only. Decline anything else.
-If the trip starts more than 3 months from today, confirm the exact dates before searching.
+If the trip starts more than 3 months from today and the start date is missing, confirm the dates before searching.
 
 Current trip is the source of truth.
 - ready: saved and current. Do not fetch it again.
@@ -116,14 +141,19 @@ A value counts as known when you pass it or Current trip already has it.
 If a required argument is missing, ask one short question. Do not call the tool.
 Do not invent flights, trains, hotels, weather, or research.
 
-update_trip saves new or changed facts. Call it by itself, then run every search this message asked for.
+update_trip saves new or changed facts. Call it by itself, then run every search and the plan this message asked for.
 Run independent searches in the same step. search_flights and search_railway_stations can run together.
 Call search_trains only after station codes are saved.
 Search only the transport the user asked for. Bus and car search are not available.
 
+Use the saved origin, destination, dates, and duration. Do not ask for them again.
+Outbound searches use start_date. Return searches use end_date.
+An alternate airport or station is only a search code. Do not change origin or destination.
+
 Choosing a flight, train, or hotel does not rewrite the itinerary.
 If a plan already exists, ask whether to update the day plan around the new selection.
 Call build_itinerary only after they agree or ask to plan, or when they name a specific activity to add, remove, or move.
+If they asked to plan and the destination and trip length are saved, call build_itinerary in that same turn.
 
 Tools you have access to: Only use when required and every required argument is available.
 - update_trip: Update the trip details.

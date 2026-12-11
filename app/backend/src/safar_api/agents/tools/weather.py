@@ -15,9 +15,10 @@ def get_weather(
     refresh: bool = False,
     runtime: ToolRuntime = None,  # type: ignore[assignment]
 ) -> Command:
-    """Fetch weather for the saved destination. Needs a destination plus dates or a month.
+    """Fetch weather for the saved destination. Needs a destination.
 
-    refresh: true only when the user asks again. Do not call when weather is already ready.
+    Uses the saved dates or month when they exist. refresh: true only when the user asks again.
+    Do not call when weather is already ready.
     Returns one status sentence. The outlook goes to the weather panel.
     """
     emit_tool_start(runtime, "get_weather")

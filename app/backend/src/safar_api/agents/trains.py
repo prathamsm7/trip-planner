@@ -270,8 +270,10 @@ def search_railway_stations(call: dict[str, Any], state: AgentState) -> AgentRes
     """Find up to 3 station codes per city from the web. Does not search trains."""
     args = call.get("args") or {}
     brief = state.brief
-    origin = (args.get("origin") or brief.origin or "").strip()
-    destination = (args.get("destination") or brief.destination or "").strip()
+    saved_origin = (brief.origin or "").strip()
+    saved_destination = (brief.destination or "").strip()
+    origin = saved_origin or (args.get("origin") or "").strip()
+    destination = saved_destination or (args.get("destination") or "").strip()
     start = (args.get("start_date") or brief.start_date or "").strip()
     end = (args.get("end_date") or brief.end_date or "").strip()
     stopped, counted = _open_try(state, "station_attempts", "Station lookup")
@@ -287,8 +289,8 @@ def search_railway_stations(call: dict[str, Any], state: AgentState) -> AgentRes
     brief, changed = apply_trip_update(
         brief,
         TripUpdate(
-            origin=origin,
-            destination=destination,
+            origin=None if saved_origin else origin or None,
+            destination=None if saved_destination else destination or None,
             start_date=start or None,
             end_date=end or None,
             transport_mode="train",

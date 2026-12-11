@@ -54,12 +54,40 @@ def update_trip(
 
     Pass only changed fields. Dates are YYYY-MM-DD. budget: low, medium, or high.
     transport_mode: flight, train, bus, or car. Do not call with every field empty.
+    origin is the city they leave from. destination is the city they visit and stay.
+    An alternate airport or railway station is not a new origin or destination.
     Returns "Updated fields: [...]".
     """
     emit_tool_start(runtime, "update_trip")
     state = runtime.state if runtime else {}
+    current = brief_from_state(state)
+    # A return leg is destination → origin. Saving that pair would reverse the trip.
+    if (
+        origin
+        and destination
+        and current.origin
+        and current.destination
+        and origin.strip().lower() == current.destination.strip().lower()
+        and destination.strip().lower() == current.origin.strip().lower()
+    ):
+        origin = None
+        destination = None
+    if (
+        origin
+        and current.destination
+        and origin.strip().lower() == current.destination.strip().lower()
+        and origin.strip().lower() != (current.origin or "").strip().lower()
+    ):
+        origin = None
+    if (
+        destination
+        and current.origin
+        and destination.strip().lower() == current.origin.strip().lower()
+        and destination.strip().lower() != (current.destination or "").strip().lower()
+    ):
+        destination = None
     updated, changed = apply_trip_update(
-        brief_from_state(state),
+        current,
         TripUpdate(
             origin=origin,
             destination=destination,
@@ -82,6 +110,9 @@ def update_trip(
         "last_step_detail": f"Updated trip: {sorted(changed) or 'no changes'}",
     }
     for key, artifact in artifacts.items():
+        # A brief edit must not wipe a plan or outlook the user did not ask to rebuild.
+        if artifact is None and key in ("itinerary", "weather"):
+            continue
         update[key] = artifact.model_dump() if artifact is not None else None
     summary = f"Updated fields: {sorted(changed) or 'none'}"
     emit_progress(

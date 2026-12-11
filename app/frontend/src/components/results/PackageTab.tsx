@@ -1,15 +1,15 @@
 "use client";
 
 import { cappedHotelIndices } from "@/lib/selectionCaps";
-import type { FlightsData, HotelProperty, Itinerary, Selections, TrainOption, TrainsData } from "@/lib/types";
+import type { FlightOption, FlightsData, HotelProperty, Selections, TabId, TrainAvailability, TrainOption, TrainsData } from "@/lib/types";
 
 interface Props {
-  itinerary?: Itinerary;
   flights?: FlightsData;
   trains?: TrainsData | null;
   hotels: HotelProperty[] | null;
   selections: Selections;
   structured?: Record<string, unknown>;
+  onEdit?: (tab: TabId) => void;
 }
 
 function nightsBetween(start?: string, end?: string) {
@@ -20,24 +20,80 @@ function nightsBetween(start?: string, end?: string) {
   return Math.round((to - from) / 86_400_000);
 }
 
+function stayNights(
+  dates: { start?: string; end?: string } | undefined,
+  structured?: Record<string, unknown>,
+) {
+  const spanned = nightsBetween(dates?.start, dates?.end);
+  if (spanned > 0) return spanned;
+  const duration = structured?.duration as { min_days?: number } | undefined;
+  const days = Number(duration?.min_days);
+  if (Number.isFinite(days) && days > 1) return days - 1;
+  return 1;
+}
+
 function rupees(amount: number) {
   return `₹${amount.toLocaleString("en-IN")}`;
 }
 
-function lowestFare(train?: TrainOption | null) {
-  const fares = (train?.availability ?? [])
-    .map((row) => ({ fare: Number(row.fare), label: row.class_label || row.class_code }))
-    .filter((row) => Number.isFinite(row.fare));
-  if (!fares.length) return null;
-  return fares.reduce((best, row) => (row.fare < best.fare ? row : best));
+function money(amount: number) {
+  return amount > 0 ? rupees(amount) : "—";
 }
 
-function trainLabel(train: TrainOption) {
-  const fare = lowestFare(train);
-  const name = `${train.train_name || "Train"} ${train.train_number}`.trim();
-  if (!fare) return name;
-  const klass = fare.label ? `${fare.label} · ` : "";
-  return `${name} · ${klass}${rupees(fare.fare)}`;
+function flightList(bundle?: { best_flights?: FlightOption[]; other_flights?: FlightOption[] }) {
+  return [...(bundle?.best_flights ?? []), ...(bundle?.other_flights ?? [])];
+}
+
+function clock(value?: string) {
+  if (!value) return "";
+  const match = value.match(/(\d{1,2}:\d{2})/);
+  return match?.[1] || value;
+}
+
+function flightLine(flight: FlightOption | null | undefined) {
+  if (!flight) return null;
+  const legs = flight.flights ?? [];
+  const first = legs[0];
+  const last = legs[legs.length - 1] || first;
+  const stops = Math.max(0, legs.length - 1);
+  const route = [
+    [first?.departure_airport?.id, clock(first?.departure_airport?.time)].filter(Boolean).join(" "),
+    [last?.arrival_airport?.id, clock(last?.arrival_airport?.time)].filter(Boolean).join(" "),
+  ]
+    .filter(Boolean)
+    .join(" → ");
+  return {
+    title: [first?.airline, first?.flight_number].filter(Boolean).join(" ") || "Flight",
+    detail: [route, stops ? `${stops} stop${stops === 1 ? "" : "s"}` : "Nonstop"].filter(Boolean).join(" · "),
+    fare: typeof flight.price === "number" && Number.isFinite(flight.price) ? flight.price : 0,
+  };
+}
+
+function chosenClass(train: TrainOption, classCode?: string | null): TrainAvailability | undefined {
+  const rows = train.availability ?? [];
+  if (classCode) {
+    const match = rows.find((row) => row.class_code === classCode || row.class_label === classCode);
+    if (match) return match;
+  }
+  return rows.find((row) => typeof row.fare === "number") ?? rows[0];
+}
+
+function trainLine(train: TrainOption | null | undefined, classCode?: string | null) {
+  if (!train) return null;
+  const row = chosenClass(train, classCode);
+  const fare = typeof row?.fare === "number" && Number.isFinite(row.fare) ? row.fare : 0;
+  const route = [
+    [train.from_station_code || train.from_station_name, train.departure_time].filter(Boolean).join(" "),
+    [train.to_station_code || train.to_station_name, train.arrival_time].filter(Boolean).join(" "),
+  ]
+    .filter(Boolean)
+    .join(" → ");
+  const klass = [row?.class_label || row?.class_code, row?.text || row?.status].filter(Boolean).join(" · ");
+  return {
+    title: [train.train_name, train.train_number ? `(${train.train_number})` : ""].filter(Boolean).join(" ") || "Train",
+    detail: [route, klass].filter(Boolean).join(" · "),
+    fare,
+  };
 }
 
 function nightlyRate(hotel: HotelProperty) {
@@ -45,101 +101,150 @@ function nightlyRate(hotel: HotelProperty) {
   return typeof rate === "number" && Number.isFinite(rate) ? rate : null;
 }
 
-export function PackageTab({
-  itinerary,
-  flights,
-  trains,
-  hotels,
-  selections,
-  structured,
-}: Props) {
-  const outboundList = [
-    ...(flights?.outbound?.best_flights ?? []),
-    ...(flights?.outbound?.other_flights ?? []),
-  ];
-  const returnList = [
-    ...(flights?.return_flights?.best_flights ?? []),
-    ...(flights?.return_flights?.other_flights ?? []),
-  ];
-  const outFlight =
-    selections.outboundFlightIndex != null ? outboundList[selections.outboundFlightIndex] : null;
-  const retFlight =
-    selections.returnFlightIndex != null ? returnList[selections.returnFlightIndex] : null;
-  const outTrain =
-    selections.outboundTrainIndex != null ? trains?.outbound?.[selections.outboundTrainIndex] : null;
-  const retTrain =
-    selections.returnTrainIndex != null ? trains?.return?.[selections.returnTrainIndex] : null;
-  const hotelList = cappedHotelIndices(selections.hotelIndices)
-    .map((i) => (hotels ?? [])[i])
-    .filter(Boolean);
-
+export function PackageTab({ flights, trains, hotels, selections, structured, onEdit }: Props) {
+  const outFlight = flightLine(
+    selections.outboundFlightIndex != null ? flightList(flights?.outbound)[selections.outboundFlightIndex] : null
+  );
+  const retFlight = flightLine(
+    selections.returnFlightIndex != null ? flightList(flights?.return_flights)[selections.returnFlightIndex] : null
+  );
+  const outTrain = trainLine(
+    selections.outboundTrainIndex != null ? trains?.outbound?.[selections.outboundTrainIndex] : null,
+    selections.outboundTrainClass
+  );
+  const retTrain = trainLine(
+    selections.returnTrainIndex != null ? trains?.return?.[selections.returnTrainIndex] : null,
+    selections.returnTrainClass
+  );
   const dates = structured?.date_range as { start?: string; end?: string } | undefined;
-  const nights = nightsBetween(dates?.start, dates?.end);
-  const flightTotal = (outFlight?.price ?? 0) + (retFlight?.price ?? 0);
-  const trainTotal = (lowestFare(outTrain)?.fare ?? 0) + (lowestFare(retTrain)?.fare ?? 0);
-  const hotelTotal = hotelList.reduce((sum, hotel) => {
-    const rate = nightlyRate(hotel);
-    return rate != null && nights > 0 ? sum + rate * nights : sum;
-  }, 0);
-  const packageTotal = flightTotal + trainTotal + hotelTotal;
+  const nights = stayNights(dates, structured);
+  const people = Number(structured?.number_of_people);
+  const travellers = Number.isFinite(people) && people > 0 ? people : null;
+  const origin = String(structured?.sourceLocation || "").trim();
+  const destination = String(structured?.destinationLocation || "").trim();
+  const budget = String(structured?.budget || "").trim();
+  const hotelList = cappedHotelIndices(selections.hotelIndices)
+    .map((index) => (hotels ?? [])[index])
+    .filter(Boolean)
+    .map((hotel) => {
+      const rate = nightlyRate(hotel);
+      const total = rate != null ? rate * nights : 0;
+      return { hotel, rate, total };
+    });
+
+  const flightTotal = (outFlight?.fare ?? 0) + (retFlight?.fare ?? 0);
+  const trainTotal = (outTrain?.fare ?? 0) + (retTrain?.fare ?? 0);
+  const hotelTotal = hotelList.reduce((sum, stay) => sum + stay.total, 0);
+  const total = flightTotal + trainTotal + hotelTotal;
+  const dateLabel = dates?.start && dates?.end ? `${dates.start} – ${dates.end}` : "Dates not set";
 
   return (
-    <div className="space-y-6 max-w-lg">
-      <h3 className="font-semibold text-lg">Your recommended package</h3>
-      <p className="text-sm text-gray-600">
-        {itinerary?.summary ?? "Plan a trip to see your package summary."}
-      </p>
+    <section className="rounded-[18px] border border-[#E2E8F0] bg-white p-4 shadow-card dark:border-surface-700 dark:bg-surface-900">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-3 dark:border-surface-700">
+        <div>
+          <h2 className="font-display text-[1.1rem] font-extrabold">Trip summary</h2>
+          <p className="text-sm text-stone-500">Selections, dates, travellers, and the total from the fares you picked.</p>
+        </div>
+        <div className="text-right">
+          <div className="font-mono text-[0.68rem] text-stone-500">TOTAL</div>
+          <div className="font-mono text-[1.3rem] font-extrabold text-terracotta-500">{rupees(total)}</div>
+        </div>
+      </div>
 
-      <section className="border rounded-xl p-4 space-y-3 text-sm">
-        <Row label="Destination" value={(structured?.destinationLocation as string) ?? "—"} />
-        <Row
-          label="Dates"
-          value={dates?.start && dates?.end ? `${dates.start} → ${dates.end}` : "—"}
-        />
-        <Row label="Travelers" value={String(structured?.number_of_people ?? "—")} />
-        <Row
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <Fact label="Route" value={[origin || "Origin not set", destination || "Destination not set"].join(" → ")} />
+        <Fact label="Dates" value={dateLabel} />
+        <Fact label="Travellers" value={travellers ? String(travellers) : "Not set"} />
+        <Fact label="Budget" value={budget || "Not set"} />
+      </div>
+
+      <div className="mt-3 flex flex-col gap-2.5">
+        <ChoiceRow
           label="Outbound flight"
-          value={
-            outFlight
-              ? `${outFlight.flights?.[0]?.airline ?? "Flight"} · ${rupees(outFlight.price ?? 0)}`
-              : "None"
-          }
+          title={outFlight?.title || "Not selected"}
+          detail={outFlight?.detail}
+          amount={money(outFlight?.fare ?? 0)}
+          onEdit={() => onEdit?.("flights")}
         />
-        <Row
+        <ChoiceRow
           label="Return flight"
-          value={
-            retFlight
-              ? `${retFlight.flights?.[0]?.airline ?? "Flight"} · ${rupees(retFlight.price ?? 0)}`
-              : "None"
-          }
+          title={retFlight?.title || "Not selected"}
+          detail={retFlight?.detail}
+          amount={money(retFlight?.fare ?? 0)}
+          onEdit={() => onEdit?.("flights")}
         />
-        <Row label="Outbound train" value={outTrain ? trainLabel(outTrain) : "None"} />
-        <Row label="Return train" value={retTrain ? trainLabel(retTrain) : "None"} />
-        {hotelList.length === 0 && <Row label="Hotels" value="None" />}
-        {hotelList.map((hotel, index) => (
-          <Row key={`${hotel.name}-${index}`} label="Hotel" value={hotelStayLabel(hotel, nights)} />
-        ))}
-        {packageTotal > 0 && (
-          <p className="font-bold text-lg pt-2 border-t">Est. total: {rupees(packageTotal)}</p>
+        <ChoiceRow
+          label="Outbound train"
+          title={outTrain?.title || "Not selected"}
+          detail={outTrain?.detail}
+          amount={money(outTrain?.fare ?? 0)}
+          onEdit={() => onEdit?.("trains")}
+        />
+        <ChoiceRow
+          label="Return train"
+          title={retTrain?.title || "Not selected"}
+          detail={retTrain?.detail}
+          amount={money(retTrain?.fare ?? 0)}
+          onEdit={() => onEdit?.("trains")}
+        />
+        {hotelList.length ? (
+          hotelList.map(({ hotel, rate, total: stayTotal }) => (
+            <ChoiceRow
+              key={hotel.name}
+              label="Hotel"
+              title={hotel.name || "Stay"}
+                detail={
+                  rate != null
+                    ? `${rupees(rate)} / night × ${nights} night${nights === 1 ? "" : "s"}`
+                    : "Nightly rate unavailable"
+                }
+              amount={money(stayTotal)}
+              onEdit={() => onEdit?.("hotels")}
+            />
+          ))
+        ) : (
+          <ChoiceRow label="Hotel" title="Not selected" amount="—" onEdit={() => onEdit?.("hotels")} />
         )}
-      </section>
+      </div>
+    </section>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-editorial-sand px-3 py-2.5 dark:bg-surface-850">
+      <div className="text-[0.72rem] font-bold text-stone-500">{label}</div>
+      <div className="text-sm font-normal">{value}</div>
     </div>
   );
 }
 
-function hotelStayLabel(hotel: HotelProperty, nights: number) {
-  const name = hotel.name || "Hotel";
-  const rate = nightlyRate(hotel);
-  if (rate == null) return `${name} · nightly rate unavailable`;
-  if (nights <= 0) return `${name} · ${rupees(rate)} / night`;
-  return `${name} · ${rupees(rate)} × ${nights} nights = ${rupees(rate * nights)}`;
-}
-
-function Row({ label, value }: { label: string; value: string }) {
+function ChoiceRow({
+  label,
+  title,
+  detail,
+  amount,
+  onEdit,
+}: {
+  label: string;
+  title: string;
+  detail?: string;
+  amount: string;
+  onEdit: () => void;
+}) {
   return (
-    <div className="flex justify-between gap-4">
-      <span className="text-gray-500">{label}</span>
-      <span className="font-medium text-right">{value}</span>
+    <div className="flex items-center justify-between gap-3 rounded-xl bg-editorial-sand px-3 py-2.5 dark:bg-surface-850">
+      <div>
+        <div className="text-[0.72rem] font-bold text-stone-500">{label}</div>
+        <div className="text-sm font-normal">{title}</div>
+        {detail && <p className="text-sm font-normal text-stone-500">{detail}</p>}
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="font-mono font-bold">{amount}</span>
+        <button type="button" onClick={onEdit} className="rounded-[9px] border border-[#E2E8F0] bg-white px-2 py-1 text-xs font-semibold dark:border-surface-700 dark:bg-surface-900">
+          Edit
+        </button>
+      </div>
     </div>
   );
 }

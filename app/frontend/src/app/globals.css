@@ -4,12 +4,95 @@
 
 html,
 body {
-  height: 100%;
-  overflow: hidden;
+  min-height: 100%;
 }
 
 body {
-  @apply bg-safar-cream text-gray-900 antialiased;
+  @apply bg-editorial-cream text-editorial-ink antialiased dark:bg-surface-950 dark:text-[#F1F5F9];
+}
+
+.dark .bg-terracotta-500 {
+  background-color: #38bdf8;
+  color: #08111e;
+}
+
+.dark .hover\:bg-terracotta-600:hover {
+  background-color: #7dd3fc;
+  color: #08111e;
+}
+
+.dark .text-terracotta-400,
+.dark .text-terracotta-500,
+.dark .text-terracotta-600 {
+  color: #38bdf8;
+}
+
+.dark .border-terracotta-500,
+.dark .border-terracotta-500\/40,
+.dark .border-terracotta-500\/50 {
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.dark .bg-terracotta-500\/10 {
+  background-color: rgba(56, 189, 248, 0.16);
+}
+
+::selection {
+  background: rgba(2, 132, 199, 0.22);
+  color: #0f172a;
+}
+
+.dark ::selection {
+  color: #f1f5f9;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.48);
+}
+
+.glass {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.editorial-aura {
+  background:
+    radial-gradient(circle at 12% 16%, rgba(2, 132, 199, 0.16), transparent 44%),
+    radial-gradient(circle at 86% 18%, rgba(245, 158, 11, 0.16), transparent 44%),
+    radial-gradient(circle at 55% 85%, rgba(2, 132, 199, 0.1), transparent 52%);
+}
+
+.passport-stamp {
+  letter-spacing: 0.16em;
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .chat-markdown {
@@ -17,23 +100,99 @@ body {
 }
 
 .chat-markdown blockquote {
-  @apply border-l-2 border-gray-300 pl-3 italic text-gray-600 my-2;
+  @apply my-2 border-l-2 border-stone-300 pl-3 italic text-stone-600 dark:border-slate-700 dark:text-slate-400;
 }
 
 .chat-markdown hr {
-  @apply my-3 border-gray-200;
+  @apply my-3 border-stone-200 dark:border-slate-800;
 }
 
 .chat-markdown table {
-  @apply w-full text-xs border-collapse my-2;
+  @apply my-2 w-full border-collapse text-xs;
 }
 
 .chat-markdown th,
 .chat-markdown td {
-  @apply border border-gray-200 px-2 py-1;
+  @apply border border-stone-200 px-2 py-1 dark:border-slate-700;
 }
 
-.chat-bg {
-  background-color: #f7f5f2;
-  background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23d4d0c8' fill-opacity='0.25'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+.planner-shell {
+  color: #0f172a;
+}
+
+.dark .planner-shell {
+  color: #f1f5f9;
+}
+
+.dark .planner-shell .text-gray-900 {
+  color: #f8fafc;
+}
+
+.dark .planner-shell .text-gray-800 {
+  color: #e2e8f0;
+}
+
+.dark .planner-shell .text-gray-700 {
+  color: #cbd5e1;
+}
+
+.dark .planner-shell .text-gray-600,
+.dark .planner-shell .text-gray-500 {
+  color: #94a3b8;
+}
+
+.dark .planner-shell .text-gray-400 {
+  color: #64748b;
+}
+
+.dark .planner-shell .bg-white {
+  background-color: #0f1e33;
+}
+
+.dark .planner-shell .bg-gray-50 {
+  background-color: #13283f;
+}
+
+.dark .planner-shell .bg-gray-100 {
+  background-color: #173049;
+}
+
+.dark .planner-shell .border-gray-100,
+.dark .planner-shell .border-gray-200,
+.dark .planner-shell .border-gray-300 {
+  border-color: #24466a;
+}
+
+.dark .planner-shell .bg-blue-50 {
+  background-color: rgba(2, 132, 199, 0.14);
+}
+
+.dark .planner-shell .text-blue-700,
+.dark .planner-shell .text-blue-800 {
+  color: #7dd3fc;
+}
+
+.dark .planner-shell .border-blue-200 {
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.dark .planner-shell .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.12);
+}
+
+.dark .planner-shell .border-amber-200,
+.dark .planner-shell .border-amber-200\/80 {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.dark .planner-shell .bg-green-50 {
+  background-color: rgba(34, 197, 94, 0.12);
+}
+
+.dark .planner-shell .text-green-800 {
+  color: #86efac;
+}
+
+.dark .planner-shell .border-green-200 {
+  border-color: rgba(34, 197, 94, 0.35);
 }

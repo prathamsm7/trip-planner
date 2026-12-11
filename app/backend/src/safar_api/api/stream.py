@@ -155,6 +155,8 @@ async def _stream_agent(
             tool = str(data["tool"])
             status = str(data.get("status") or "progress")
             label = str(data.get("label") or TOOL_LABELS.get(tool) or tool)
+            detail = str(data.get("detail") or "").strip()
+            description = detail or label
             call_id = str(data.get("tool_call_id") or tool)
             if status == "start":
                 step_i += 1
@@ -166,7 +168,7 @@ async def _stream_agent(
                         "node": tool,
                         "step_id": step_id,
                         "label": label,
-                        "description": label,
+                        "description": description,
                         "thread_id": thread_id,
                     }
                 )
@@ -178,7 +180,7 @@ async def _stream_agent(
                         "node": tool,
                         "step_id": step_id,
                         "label": label,
-                        "description": label,
+                        "description": description,
                         "thread_id": thread_id,
                     }
                 )
@@ -190,7 +192,7 @@ async def _stream_agent(
                         "node": tool,
                         "step_id": step_id,
                         "label": label,
-                        "description": label,
+                        "description": description,
                         "thread_id": thread_id,
                     }
                 )

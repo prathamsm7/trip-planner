@@ -1,88 +1,48 @@
 "use client";
 
-import { useState } from "react";
-
 interface Props {
   destination: string;
-  source: string;
+  source?: string;
   dateStart?: string;
   dateEnd?: string;
   onSelect: (tab: "itinerary" | "flights" | "trains" | "hotels" | "package") => void;
 }
 
-const rows = [
-  {
-    key: "itinerary" as const,
-    icon: "📍",
-    title: (d: string) => `${d.toUpperCase()} ITINERARY`,
-    sub: "View trip details",
-  },
-  {
-    key: "flights" as const,
-    icon: "✈️",
-    title: () => "FLIGHT",
-    sub: "View flight options",
-  },
-  {
-    key: "trains" as const,
-    icon: "🚆",
-    title: () => "TRAIN",
-    sub: "View train options",
-  },
-  {
-    key: "hotels" as const,
-    icon: "🏨",
-    title: () => "HOTELS",
-    sub: "View available stays",
-  },
-  {
-    key: "package" as const,
-    icon: "🎁",
-    title: () => "PACKAGES",
-    sub: "View package details",
-  },
+const jumps = [
+  { key: "itinerary" as const, label: "Itinerary" },
+  { key: "flights" as const, label: "Flights" },
+  { key: "trains" as const, label: "Trains" },
+  { key: "hotels" as const, label: "Hotels" },
 ];
 
-export function TripPackageCard({ destination, source, onSelect }: Props) {
-  const [open, setOpen] = useState(false);
-
+export function TripPackageCard({ destination, onSelect }: Props) {
   return (
-    <div className="border-t border-gray-200 bg-white">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between px-4 py-2.5 text-left hover:bg-gray-50"
-        aria-expanded={open}
-      >
-        <span className="text-xs font-semibold text-gray-700">Your Trip Package</span>
-        <span className="text-gray-400 text-sm" aria-hidden>
-          {open ? "▾" : "▸"}
-        </span>
-      </button>
-      {open && (
-        <div className="border-t border-gray-100 max-h-48 overflow-y-auto">
-          <p className="px-4 py-1.5 text-[11px] text-gray-500 bg-gray-50">
-            Tap a component to view details
-          </p>
-          {rows.map((row) => (
-            <button
-              key={row.key}
-              type="button"
-              onClick={() => onSelect(row.key)}
-              className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50 border-b border-gray-100 last:border-b-0 text-left"
-            >
-              <span className="text-lg">{row.icon}</span>
-              <div className="flex-1 min-w-0">
-                <p className="font-semibold text-sm text-gray-900 truncate">
-                  {row.key === "itinerary" ? row.title(destination) : row.title()}
-                </p>
-                <p className="text-xs text-gray-500">{row.sub}</p>
-              </div>
-              <span className="text-gray-400">›</span>
-            </button>
-          ))}
-        </div>
-      )}
+    <div className="mb-2 rounded-xl border border-[#E2E8F0] bg-editorial-sand px-3 py-2.5 dark:border-surface-700 dark:bg-surface-850">
+      <div className="mb-2 flex items-center justify-between gap-2 text-[0.8rem] font-bold">
+        <span>{destination} Package</span>
+        <button type="button" onClick={() => onSelect("package")} className="text-terracotta-500">
+          Open summary
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {jumps.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => onSelect(item.key)}
+            className="rounded-[9px] border border-[#E2E8F0] bg-white px-2 py-1 text-[0.74rem] font-semibold dark:border-surface-700 dark:bg-surface-900"
+          >
+            {item.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => onSelect("package")}
+          className="rounded-[9px] bg-amber-500 px-2 py-1 text-[0.74rem] font-semibold text-[#0F172A] dark:bg-amber-400 dark:text-[#08111E]"
+        >
+          Package
+        </button>
+      </div>
     </div>
   );
 }

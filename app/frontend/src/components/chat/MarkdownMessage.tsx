@@ -21,7 +21,7 @@ export function MarkdownMessage({ content, inverted }: Props) {
             href={href}
             target="_blank"
             rel="noopener noreferrer"
-            className={inverted ? "underline text-white/90" : "text-safar-navy underline"}
+            className={inverted ? "underline text-white/90" : "text-sky-700 underline dark:text-sky-300"}
           >
             {children}
           </a>
@@ -37,7 +37,7 @@ export function MarkdownMessage({ content, inverted }: Props) {
         code: ({ children }) => (
           <code
             className={`rounded px-1 py-0.5 text-xs font-mono ${
-              inverted ? "bg-white/15" : "bg-gray-100 text-gray-800"
+              inverted ? "bg-white/15" : "bg-editorial-sand text-editorial-ink dark:bg-surface-850 dark:text-slate-100"
             }`}
           >
             {children}
@@ -46,7 +46,7 @@ export function MarkdownMessage({ content, inverted }: Props) {
         pre: ({ children }) => (
           <pre
             className={`mb-2 overflow-x-auto rounded-lg p-3 text-xs ${
-              inverted ? "bg-white/10" : "bg-gray-100"
+              inverted ? "bg-white/10" : "bg-editorial-sand dark:bg-surface-850"
             }`}
           >
             {children}

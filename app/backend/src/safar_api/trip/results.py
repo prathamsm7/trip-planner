@@ -42,23 +42,26 @@ FINGERPRINT_FIELDS: dict[Capability, tuple[str, ...]] = {
 # Changing these fields CLEARS the result entirely.
 CLEAR_ON: dict[Capability, frozenset[str]] = {
     "research": frozenset({"destination", "origin", "transport_mode"}),
-    "weather": frozenset({"destination", "start_date", "end_date", "month"}),
+    "weather": frozenset(),
     "flights": frozenset({"origin", "destination", "travellers"}),
     "trains": frozenset({"origin", "destination"}),
     "stays": frozenset(
         {"destination", "start_date", "end_date", "travellers", "stay_type"}
     ),
-    "itinerary": frozenset({"destination", "start_date", "end_date", "duration_days"}),
+    # Keep the day plan until the user asks to rebuild it.
+    "itinerary": frozenset(),
 }
 
 # Changing these fields keeps the result but marks it for revision.
 FLAG_ON: dict[Capability, frozenset[str]] = {
     "research": frozenset({"month", "style"}),
-    "weather": frozenset(),
+    "weather": frozenset({"destination", "start_date", "end_date", "month"}),
     "flights": frozenset(),
     "trains": frozenset(),
     "stays": frozenset({"budget"}),
-    "itinerary": frozenset({"budget", "style", "travellers", "preferences"}),
+    "itinerary": frozenset(
+        {"destination", "start_date", "end_date", "duration_days", "budget", "style", "travellers", "preferences"}
+    ),
 }
 
 

@@ -94,11 +94,19 @@ def _train_lists(state: dict[str, Any]) -> tuple[list[dict], list[dict]]:
     return [row for row in outbound if isinstance(row, dict)], [row for row in returning if isinstance(row, dict)]
 
 
-def _train_fare(train: dict) -> tuple[float | None, str]:
+def _train_fare(train: dict, preferred_class: str | None = None) -> tuple[float | None, str]:
+    rows = [row for row in (train.get("availability") or []) if isinstance(row, dict)]
+    if preferred_class:
+        for row in rows:
+            code = str(row.get("class_code") or "")
+            label = str(row.get("class_label") or "")
+            if preferred_class not in (code, label):
+                continue
+            fare = row.get("fare")
+            if isinstance(fare, (int, float)):
+                return float(fare), label or code
     best: tuple[float, str] | None = None
-    for row in train.get("availability") or []:
-        if not isinstance(row, dict):
-            continue
+    for row in rows:
         fare = row.get("fare")
         if not isinstance(fare, (int, float)):
             continue
@@ -108,10 +116,10 @@ def _train_fare(train: dict) -> tuple[float | None, str]:
     return (best[0], best[1]) if best else (None, "")
 
 
-def _summarize_train(train: dict | None) -> dict[str, Any] | None:
+def _summarize_train(train: dict | None, preferred_class: str | None = None) -> dict[str, Any] | None:
     if not isinstance(train, dict):
         return None
-    fare, fare_class = _train_fare(train)
+    fare, fare_class = _train_fare(train, preferred_class)
     return {
         "train_number": train.get("train_number") or "",
         "train_name": train.get("train_name") or "",
@@ -151,9 +159,15 @@ def resolve_selections(state: dict[str, Any]) -> dict[str, Any]:
     selected_outbound_train = None
     selected_return_train = None
     if isinstance(out_train_idx, int) and 0 <= out_train_idx < len(outbound_trains):
-        selected_outbound_train = _summarize_train(outbound_trains[out_train_idx])
+        selected_outbound_train = _summarize_train(
+            outbound_trains[out_train_idx],
+            str(selections.get("outboundTrainClass") or "") or None,
+        )
     if isinstance(ret_train_idx, int) and 0 <= ret_train_idx < len(return_trains):
-        selected_return_train = _summarize_train(return_trains[ret_train_idx])
+        selected_return_train = _summarize_train(
+            return_trains[ret_train_idx],
+            str(selections.get("returnTrainClass") or "") or None,
+        )
 
     selected_hotels = []
     for idx in hotel_indices:

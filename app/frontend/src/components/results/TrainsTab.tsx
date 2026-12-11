@@ -1,6 +1,7 @@
 "use client";
 
-import type { Selections, TrainAvailability, TrainOption, TrainStation, TrainsData } from "@/lib/types";
+import { useState } from "react";
+import type { Selections, TrainOption, TrainsData } from "@/lib/types";
 
 interface Props {
   trains?: TrainsData | null;
@@ -19,210 +20,181 @@ function durationLabel(minutes?: number | null) {
   return `${hours}h ${rest}m`;
 }
 
-function statusClass(status?: string) {
-  const value = (status || "").toUpperCase();
-  if (value.includes("AVAILABLE") && !value.includes("NOT")) return "bg-green-50 text-green-800 border-green-200";
-  if (value.includes("WL") || value.includes("RAC") || value.includes("WAIT")) {
-    return "bg-amber-50 text-amber-800 border-amber-200";
-  }
-  return "bg-gray-50 text-gray-600 border-gray-200";
-}
-
-function AvailabilityList({ rows }: { rows?: TrainAvailability[] }) {
-  if (!rows?.length) {
-    return <p className="text-xs text-gray-400">Availability not listed for this train.</p>;
-  }
-  return (
-    <div className="flex flex-wrap gap-2">
-      {rows.map((row) => (
-        <div
-          key={`${row.class_code}-${row.text}`}
-          className={`rounded-lg border px-2.5 py-1.5 text-xs ${statusClass(row.status || row.text)}`}
-        >
-          <p className="font-semibold">{row.class_label || row.class_code}</p>
-          <p>{row.text || row.status || "Unknown"}</p>
-          {row.fare != null && <p>₹{Number(row.fare).toLocaleString("en-IN")}</p>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function TrainCard({
   train,
   selected,
+  returnLeg,
+  classCode,
+  onPickClass,
   onSelect,
 }: {
   train: TrainOption;
   selected: boolean;
+  returnLeg: boolean;
+  classCode?: string;
+  onPickClass: (code: string) => void;
   onSelect: () => void;
 }) {
-  const typeLabel = train.train_type_label || train.train_type;
+  const rows = train.availability ?? [];
+  const active = rows.find((row) => row.class_code === classCode) ?? rows[0];
+  const route = `${train.from_station_code || train.from_station_name || ""} → ${train.to_station_code || train.to_station_name || ""}`;
   return (
-    <article className={`rounded-xl border p-4 space-y-3 ${selected ? "ring-2 ring-safar-navy" : ""}`}>
-      <div className="flex items-start justify-between gap-3">
+    <article
+      className={`mb-3 rounded-2xl border bg-white p-4 shadow-card dark:bg-surface-900 ${
+        selected ? "border-terracotta-500 shadow-[0_0_0_1px_#0284C7] dark:shadow-[0_0_0_1px_#38BDF8]" : "border-[#E2E8F0] dark:border-surface-700"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="font-semibold text-gray-900">
-            {train.train_name || "Train"}{" "}
-            <span className="text-gray-500 font-medium">{train.train_number}</span>
-          </p>
-          <p className="text-xs text-gray-500 mt-0.5">
-            {train.from_station_name || train.from_station_code} →{" "}
-            {train.to_station_name || train.to_station_code}
-          </p>
-        </div>
-        {typeLabel && (
-          <span className="shrink-0 rounded-full bg-safar-navy/10 text-safar-navy px-2.5 py-1 text-xs font-medium">
-            {typeLabel}
-          </span>
-        )}
-      </div>
-      <div className="flex items-center gap-4 text-sm">
-        <p className="font-medium">{train.departure_time || "—"}</p>
-        <p className="text-xs text-gray-400">{durationLabel(train.duration_minutes)}</p>
-        <p className="font-medium">{train.arrival_time || "—"}</p>
-      </div>
-      {!!train.classes?.length && (
-        <div>
-          <p className="text-xs font-medium text-gray-500 mb-1">Classes</p>
-          <div className="flex flex-wrap gap-1.5">
-            {train.classes.map((item) => (
-              <span key={item.code} className="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
-                {item.label} ({item.code})
-              </span>
-            ))}
+          <div className="text-[0.92rem] font-bold">
+            <span className="font-mono text-amber-700 dark:text-amber-300">{train.train_number}</span>
+            {" · "}
+            {train.train_name || "Train"}
+          </div>
+          <div className="mt-1 font-mono text-[0.76rem] text-stone-500">
+            {route} · {train.departure_time || "—"} → {train.arrival_time || "—"}
+            {durationLabel(train.duration_minutes) ? ` · ${durationLabel(train.duration_minutes)}` : ""}
           </div>
         </div>
-      )}
-      <div>
-        <p className="text-xs font-medium text-gray-500 mb-1">Availability</p>
-        <AvailabilityList rows={train.availability} />
+        <div className="flex items-center gap-3">
+          <div className="text-right">
+            <div className="font-mono text-[0.95rem] font-extrabold">
+              {active?.fare != null ? `₹${Number(active.fare).toLocaleString("en-IN")}` : "—"}
+            </div>
+            <div className="font-mono text-[0.68rem] text-stone-500">
+              {active?.class_code || "Class"} · {active?.text || active?.status || (returnLeg ? "Return" : "One-Way")}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onSelect}
+            className={`rounded-[9px] px-2.5 py-1.5 text-xs font-semibold ${
+              selected ? "bg-terracotta-500 text-white" : "border border-[#E2E8F0] bg-editorial-sand dark:border-surface-700 dark:bg-surface-850"
+            }`}
+          >
+            {selected ? "Selected" : "Select"}
+          </button>
+        </div>
       </div>
-      <button
-        type="button"
-        onClick={onSelect}
-        className={`px-4 py-1.5 rounded text-sm font-medium ${
-          selected ? "bg-green-600 text-white" : "bg-safar-red text-white hover:bg-red-700"
-        }`}
-      >
-        {selected ? "Selected" : "Select"}
-      </button>
+      {rows.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[#E2E8F0] pt-3 dark:border-surface-700">
+          {rows.map((row) => {
+            const on = (active?.class_code || "") === row.class_code && (active?.text || "") === (row.text || "");
+            return (
+              <button
+                key={`${row.class_code}-${row.text}`}
+                type="button"
+                onClick={() => onPickClass(row.class_code)}
+                className={`rounded-[9px] border px-2 py-1 text-left font-mono text-[0.72rem] ${
+                  on
+                    ? "border-amber-400 bg-amber-500/15 font-bold text-amber-700 dark:text-amber-300"
+                    : "border-[#E2E8F0] bg-editorial-sand dark:border-surface-700 dark:bg-surface-850"
+                }`}
+              >
+                <div>
+                  <strong>{row.class_label || row.class_code}</strong>
+                  {row.fare != null ? ` · ₹${Number(row.fare).toLocaleString("en-IN")}` : ""}
+                </div>
+                <div className="text-[0.66rem] text-stone-500">{row.text || row.status || "Availability unavailable"}</div>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </article>
   );
 }
 
-function StationChips({ title, stations }: { title: string; stations: TrainStation[] }) {
-  if (!stations.length) return null;
-  return (
-    <div>
-      <p className="text-xs font-medium text-gray-500 mb-1.5">{title}</p>
-      <div className="flex flex-wrap gap-2">
-        {stations.map((station) => (
-          <span
-            key={`${station.side}-${station.code}`}
-            className="rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700"
-          >
-            {station.name} ({station.code})
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function StationChoices({ trains }: { trains: TrainsData }) {
-  const originFallbacks = trains.station_meta?.origin_fallbacks ?? [];
-  const destinationFallbacks = trains.station_meta?.destination_fallbacks ?? [];
-  if (!originFallbacks.length && !destinationFallbacks.length) return null;
-  return (
-    <div className="rounded-lg bg-blue-50 p-3 space-y-3">
-      <p className="text-xs font-medium text-blue-800">Other stations</p>
-      <StationChips title="Departure" stations={originFallbacks} />
-      <StationChips title="Arrival" stations={destinationFallbacks} />
-      <p className="text-xs text-blue-700">Ask me to search one of these stations instead.</p>
-    </div>
-  );
-}
-
-function Leg({
-  title,
-  trains,
-  selectedIndex,
-  onSelect,
-}: {
-  title: string;
-  trains: TrainOption[];
-  selectedIndex: number | null;
-  onSelect: (index: number) => void;
-}) {
-  if (!trains.length) return null;
-  return (
-    <section className="space-y-3">
-      <h3 className="font-semibold text-gray-900">{title}</h3>
-      {trains.map((train, index) => (
-        <TrainCard
-          key={`${train.train_number}-${train.departure_time}`}
-          train={train}
-          selected={selectedIndex === index}
-          onSelect={() => onSelect(index)}
-        />
-      ))}
-    </section>
-  );
-}
-
 export function TrainsTab({ trains, source, dest, selections, onSelections }: Props) {
+  const [mode, setMode] = useState<"oneway" | "return">("oneway");
+  const [pickedClass, setPickedClass] = useState<Record<string, string>>({});
   const outbound = trains?.outbound ?? [];
   const returning = trains?.return ?? [];
   const from = trains?.origin_station;
   const to = trains?.destination_station;
+  const showingReturn = mode === "return";
+  const list = showingReturn ? returning : outbound;
+  const selectedIndex = showingReturn ? selections.returnTrainIndex ?? null : selections.outboundTrainIndex ?? null;
+  const codes = [from?.code, to?.code].filter(Boolean).join(" → ");
+  const fallbacks = [
+    ...(trains?.station_meta?.origin_fallbacks ?? []),
+    ...(trains?.station_meta?.destination_fallbacks ?? []),
+  ];
+  const alternateNote = fallbacks.length
+    ? `Other stations: ${fallbacks.map((station) => `${station.name} (${station.code})`).join(", ")}.`
+    : "Ask in chat if you want a different station pair.";
+
   if (!outbound.length && !returning.length && !from && !to) {
-    return (
-      <p className="text-sm text-gray-500">
-        No trains yet. Ask me to search trains from {source || "your city"} to {dest || "the destination"}.
-      </p>
-    );
+    return <p className="rounded-[18px] border border-[#E2E8F0] bg-white p-4 text-sm text-stone-500 dark:border-surface-700 dark:bg-surface-900">No train options loaded for this trip yet.</p>;
   }
-  if (!trains?.searched) {
+  if (!trains?.searched || (!outbound.length && !returning.length)) {
     return (
-      <div className="space-y-4">
-        <p className="text-sm text-gray-700">
-          Stations found: {from?.name || source} ({from?.code}) → {to?.name || dest} ({to?.code})
+      <div className="rounded-[18px] border border-[#E2E8F0] bg-white p-4 text-sm dark:border-surface-700 dark:bg-surface-900">
+        <p>
+          {from?.name || source} ({from?.code || "—"}) → {to?.name || dest} ({to?.code || "—"})
         </p>
-        {trains && <StationChoices trains={trains} />}
+        <p className="mt-2 text-stone-500">{trains?.searched ? "No trains for this station pair." : "Stations found. Ask me to search this route."}</p>
+        {!!fallbacks.length && <p className="mt-2 text-[0.78rem] text-stone-500">{alternateNote}</p>}
       </div>
     );
   }
-  if (!outbound.length && !returning.length) {
-    return (
-      <div className="space-y-4">
-        <p className="text-sm text-gray-500">
-          {from?.name || source} ({from?.code}) → {to?.name || dest} ({to?.code})
-        </p>
-        <p className="text-sm text-gray-700">No trains for this station pair.</p>
-        {trains && <StationChoices trains={trains} />}
-      </div>
-    );
-  }
+
   return (
-    <div className="space-y-8">
-      <p className="text-sm text-gray-500">
-        {from?.name || source} ({from?.code}) → {to?.name || dest} ({to?.code}). Select one
-        outbound train and one return train.
-      </p>
-      <StationChoices trains={trains ?? {}} />
-      <Leg
-        title={`Outbound${trains?.outbound_date ? ` · ${trains.outbound_date}` : ""}`}
-        trains={outbound}
-        selectedIndex={selections.outboundTrainIndex ?? null}
-        onSelect={(index) => onSelections({ ...selections, outboundTrainIndex: index })}
-      />
-      <Leg
-        title={`Return${trains?.return_date ? ` · ${trains.return_date}` : ""}`}
-        trains={returning}
-        selectedIndex={selections.returnTrainIndex ?? null}
-        onSelect={(index) => onSelections({ ...selections, returnTrainIndex: index })}
-      />
+    <div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-display text-[1.1rem] font-extrabold">
+            Trains{codes ? <span className="font-mono text-amber-700 dark:text-amber-300"> · {codes}</span> : null}
+          </h2>
+          <p className="text-[0.78rem] text-stone-500">{alternateNote}</p>
+        </div>
+        <div className="flex gap-1.5">
+          <button type="button" onClick={() => setMode("oneway")} className={`rounded-[9px] px-2.5 py-1.5 text-xs font-semibold ${!showingReturn ? "bg-terracotta-500 text-white" : "border border-[#E2E8F0] bg-editorial-sand dark:border-surface-700 dark:bg-surface-850"}`}>One-Way</button>
+          <button type="button" onClick={() => setMode("return")} className={`rounded-[9px] px-2.5 py-1.5 text-xs font-semibold ${showingReturn ? "bg-terracotta-500 text-white" : "border border-[#E2E8F0] bg-editorial-sand dark:border-surface-700 dark:bg-surface-850"}`}>Return</button>
+        </div>
+      </div>
+      {!list.length ? (
+        <p className="rounded-[18px] border border-[#E2E8F0] bg-white p-4 text-sm text-stone-500 dark:border-surface-700 dark:bg-surface-900">
+          {showingReturn ? "No return trains for these dates." : "No outbound trains for these dates."}
+        </p>
+      ) : (
+        list.map((train, index) => {
+          const key = `${showingReturn ? "r" : "o"}-${train.train_number}-${index}`;
+          return (
+            <TrainCard
+              key={key}
+              train={train}
+              returnLeg={showingReturn}
+              selected={selectedIndex === index}
+              classCode={
+                pickedClass[key] ||
+                (selectedIndex === index ? (showingReturn ? selections.returnTrainClass : selections.outboundTrainClass) || undefined : undefined)
+              }
+              onPickClass={(code) => {
+                setPickedClass((current) => ({ ...current, [key]: code }));
+                if (selectedIndex !== index) return;
+                onSelections({
+                  ...selections,
+                  ...(showingReturn ? { returnTrainClass: code } : { outboundTrainClass: code }),
+                });
+              }}
+              onSelect={() => {
+                const chosen =
+                  pickedClass[key] ||
+                  (showingReturn ? selections.returnTrainClass : selections.outboundTrainClass) ||
+                  train.availability?.find((row) => row.class_code)?.class_code ||
+                  null;
+                onSelections({
+                  ...selections,
+                  ...(showingReturn
+                    ? { returnTrainIndex: index, returnTrainClass: chosen }
+                    : { outboundTrainIndex: index, outboundTrainClass: chosen }),
+                });
+              }}
+            />
+          );
+        })
+      )}
     </div>
   );
 }

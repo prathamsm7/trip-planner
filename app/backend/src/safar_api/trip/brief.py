@@ -129,6 +129,7 @@ def apply_trip_update(brief: TripBrief, update: TripUpdate | dict) -> tuple[Trip
     data = brief.model_dump()
     stated = set(brief.stated)
     changed: set[str] = set()
+    previous_start = data.get("start_date") or ""
 
     for field in BRIEF_FIELDS:
         value = getattr(update, field)
@@ -147,6 +148,22 @@ def apply_trip_update(brief: TripBrief, update: TripUpdate | dict) -> tuple[Trip
             changed.add(field)
         stated.add(field)
 
+    # Infer the missing end or start from a stated length.
+    try:
+        from datetime import date, timedelta
+
+        duration = data.get("duration_days") or 0
+        if duration and data.get("start_date") and not data.get("end_date"):
+            start = date.fromisoformat(data["start_date"])
+            data["end_date"] = (start + timedelta(days=int(duration) - 1)).isoformat()
+            changed.add("end_date")
+        elif duration and data.get("end_date") and not data.get("start_date"):
+            end = date.fromisoformat(data["end_date"])
+            data["start_date"] = (end - timedelta(days=int(duration) - 1)).isoformat()
+            changed.add("start_date")
+    except (TypeError, ValueError):
+        pass
+
     # Infer duration from dates when both are present and duration was not stated.
     if {"start_date", "end_date"} & changed and "duration_days" not in stated:
         try:
@@ -164,6 +181,55 @@ def apply_trip_update(brief: TripBrief, update: TripUpdate | dict) -> tuple[Trip
     if "start_date" in changed and "month" not in stated and data.get("start_date"):
         data["month"] = data["start_date"][:7]
         changed.add("month")
+
+    # A date that has already passed means the next occurrence of that day.
+    try:
+        from datetime import date, timedelta
+
+        today = date.today()
+
+        def _next_occurrence(value: str) -> str:
+            parsed = date.fromisoformat(value)
+            while parsed < today:
+                try:
+                    parsed = parsed.replace(year=parsed.year + 1)
+                except ValueError:
+                    parsed = parsed.replace(year=parsed.year + 1, day=28)
+            return parsed.isoformat()
+
+        if data.get("start_date"):
+            rolled = _next_occurrence(data["start_date"])
+            if rolled != data["start_date"]:
+                data["start_date"] = rolled
+                changed.add("start_date")
+        if data.get("end_date"):
+            rolled_end = _next_occurrence(data["end_date"])
+            if rolled_end != data["end_date"]:
+                data["end_date"] = rolled_end
+                changed.add("end_date")
+        # A return-date answer must not replace the departure date.
+        if (
+            previous_start
+            and data.get("start_date")
+            and data["start_date"] != previous_start
+            and (
+                data["start_date"] == data.get("end_date")
+                or data["start_date"] == (brief.end_date or "")
+            )
+        ):
+            data["start_date"] = previous_start
+            changed.add("start_date")
+        duration = data.get("duration_days") or 0
+        if duration and data.get("start_date") and "duration_days" in stated:
+            start = date.fromisoformat(data["start_date"])
+            expected_end = (start + timedelta(days=int(duration) - 1)).isoformat()
+            if data.get("end_date") != expected_end:
+                data["end_date"] = expected_end
+                changed.add("end_date")
+        elif data.get("start_date") and data.get("end_date") and data["end_date"] < data["start_date"]:
+            data["end_date"] = _next_occurrence(data["end_date"])
+    except (TypeError, ValueError):
+        pass
 
     data["stated"] = stated
     return TripBrief.model_validate(data), changed

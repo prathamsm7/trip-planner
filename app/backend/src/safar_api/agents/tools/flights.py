@@ -21,13 +21,14 @@ def search_flights(
 ) -> Command:
     """Search flights. Needs origin, destination, and a date already saved or passed here.
 
-    start_date: outbound, YYYY-MM-DD. 
-    end_date: return only. 
-    Omit end_date for one way.
+    start_date: outbound, YYYY-MM-DD. Omit it to use the saved trip start.
+    Never pass the return date as start_date.
+    end_date: return flight only. Omit end_date for one way.
 
-    departure_airport, arrival_airport: IATA codes, 
-    only when the user named airports.
-    refresh: true only to search again. 
+    departure_airport, arrival_airport: IATA codes when the user picks an airport,
+    or when they say to use any available airport. Pick the first listed alternate.
+    An alternate airport does not change the trip origin or destination.
+    refresh: true only to search again.
     Do not call to pick a flight already listed.
     Returns one status sentence. Options go to the flights panel.
     """
