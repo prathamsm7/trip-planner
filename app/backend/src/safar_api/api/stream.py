@@ -70,6 +70,36 @@ def _sse(event: dict[str, Any]) -> str:
     return f"data: {json.dumps(event, default=str)}\n\n"
 
 
+THINKING_STEP_ID = "thinking-1"
+THINKING_LABEL = "Thinking…"
+
+
+def _thinking_start_event(thread_id: str) -> str:
+    return _sse(
+        {
+            "type": "step_start",
+            "node": "thinking",
+            "step_id": THINKING_STEP_ID,
+            "label": THINKING_LABEL,
+            "description": THINKING_LABEL,
+            "thread_id": thread_id,
+        }
+    )
+
+
+def _thinking_complete_event(thread_id: str) -> str:
+    return _sse(
+        {
+            "type": "step_complete",
+            "node": "thinking",
+            "step_id": THINKING_STEP_ID,
+            "label": THINKING_LABEL,
+            "description": THINKING_LABEL,
+            "thread_id": thread_id,
+        }
+    )
+
+
 def _remember_assistant_reply(event: str, replies: list[str]) -> None:
     """Keep assistant text from an SSE event for the turn output."""
     if not event.startswith("data: "):
@@ -143,6 +173,18 @@ async def _stream_agent(
     step_i = 0
     # tool_call_id → step_id so start/complete pair correctly
     open_steps: dict[str, str] = {}
+    # stream_graph emits the thinking step before any graph/checkpoint work,
+    # so headers/first chunk flush immediately instead of after the first
+    # model call. Complete it on the first displayable event (tool start,
+    # assistant reply, or tool payload) so the step list never stalls on it.
+    thinking_open = True
+
+    def _complete_thinking() -> str | None:
+        nonlocal thinking_open
+        if not thinking_open:
+            return None
+        thinking_open = False
+        return _thinking_complete_event(thread_id)
 
     async for item in graph.astream(
         graph_input,
@@ -152,6 +194,9 @@ async def _stream_agent(
         mode, data = _split_stream_item(item)
 
         if mode == "custom" and isinstance(data, dict) and data.get("tool"):
+            thinking_done = _complete_thinking()
+            if thinking_done:
+                yield thinking_done
             tool = str(data["tool"])
             status = str(data.get("status") or "progress")
             label = str(data.get("label") or TOOL_LABELS.get(tool) or tool)
@@ -218,6 +263,9 @@ async def _stream_agent(
                     if reply:
                         message_sent = True
                         replies.append(reply)
+                        thinking_done = _complete_thinking()
+                        if thinking_done:
+                            yield thinking_done
                         yield _sse(
                             {
                                 "type": "message",
@@ -258,6 +306,10 @@ async def _stream_agent(
                     produced.append("build_itinerary")
                 if update.get("brief") is not None:
                     produced.append("update_trip")
+                if produced:
+                    thinking_done = _complete_thinking()
+                    if thinking_done:
+                        yield thinking_done
                 for key in produced:
                     tool_label = TOOL_LABELS.get(key, key)
                     yield _sse(
@@ -274,6 +326,10 @@ async def _stream_agent(
                     )
                     if hints.get("show_package_card"):
                         yield _sse({"type": "package_ready", "thread_id": thread_id})
+
+    thinking_done = _complete_thinking()
+    if thinking_done:
+        yield thinking_done
 
     values = (graph.get_state(config).values) or {}
     try:
@@ -389,6 +445,13 @@ async def stream_graph(thread_id: str, content: str | None = None) -> AsyncItera
         #         }
         #     )
         #     return
+
+        # First chunk out before get_graph()/checkpoint reads (and after the
+        # guardrail block above, so a blocked message never emits a step).
+        # Without this the client gets no bytes — and proxies such as the
+        # Next rewrite get nothing to flush — until the first model/tool
+        # event, which made step status appear to arrive in one late burst.
+        yield _thinking_start_event(thread_id)
 
         graph = get_graph()
         config = langsmith_run_config(thread_id)

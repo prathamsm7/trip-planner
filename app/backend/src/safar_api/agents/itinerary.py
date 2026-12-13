@@ -11,8 +11,7 @@ from safar_api.agents.base import AgentResult
 from safar_api.agents.selections import resolve_selections
 from safar_api.logging_config import log_exception
 from safar_api.services.llm import planning_llm
-from safar_api.services.weather_client import get_weather_outlook
-from safar_api.trip.results import Itinerary, WeatherOutlook, make_artifact
+from safar_api.trip.results import Itinerary, make_artifact
 from safar_api.trip.state import AgentState
 
 logger = logging.getLogger(__name__)
@@ -115,29 +114,24 @@ def _validate(itinerary: Itinerary, expected_days: int | None) -> list[str]:
     return problems
 
 
-def _weather_for_plan(state: AgentState) -> tuple[dict, dict]:
-    """Return weather for the prompt and a state update when the outlook was missing."""
-    brief = state.brief
-    current = state.weather.data if state.weather and isinstance(state.weather.data, dict) else {}
+def _cached_weather(state: AgentState) -> dict:
+    """Weather already saved on the trip, for the planner prompt.
+
+    Deliberately cache-only: fetching a fresh outlook here meant a Tavily
+    search + LLM extract (up to ~30s) blocked the itinerary step before the
+    planner LLM even started, which read as a stalled "Building itinerary".
+    Explicit check: the saved outlook is used only when it still matches the
+    brief (same destination/start/end/month, not flagged). A stale outlook
+    from before a date/location change is never fed to the planner — the
+    get_weather tool decides reuse-vs-fresh-fetch deterministically.
+    """
+    artifact = state.weather
+    if artifact is None or not artifact.matches(state.brief):
+        return {}
+    current = artifact.data if isinstance(artifact.data, dict) else {}
     if current.get("summary") or current.get("days"):
-        return current, {}
-    if not brief.destination:
-        return {}, {}
-    try:
-        raw = get_weather_outlook(
-            brief.destination,
-            start_date=brief.start_date,
-            end_date=brief.end_date,
-            month=brief.month,
-        )
-        outlook = WeatherOutlook.model_validate(raw)
-    except Exception as exc:
-        log_exception(logger, "weather lookup during itinerary failed", exc, context={"destination": brief.destination})
-        return {}, {}
-    if outlook.source == "unknown" and not outlook.days and not outlook.summary:
-        return {}, {}
-    data = outlook.model_dump()
-    return data, {"weather": make_artifact("weather", brief, outlook)}
+        return current
+    return {}
 
 
 def _build(state: AgentState, instructions: str) -> AgentResult:
@@ -151,7 +145,7 @@ def _build(state: AgentState, instructions: str) -> AgentResult:
         )
 
     research = state.research.data if state.research else {}
-    weather, weather_update = _weather_for_plan(state)
+    weather = _cached_weather(state)
     travel = _travel_context(state)
     system = """
 You are a senior travel operations planner.
@@ -227,7 +221,7 @@ WEATHER:
         status="ok",
         summary=result.summary or f"{duration}-day itinerary for {brief.destination} is ready.",
         detail="Building itinerary",
-        updates={"itinerary": artifact, **weather_update},
+        updates={"itinerary": artifact},
     )
 
 
